@@ -31,11 +31,17 @@ let browser
 try {
   await waitForFixture()
   browser = await chromium.launch({ headless: true })
-  const page = await browser.newPage({ viewport: { width: 1120, height: 1260 } })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   await page.clock.setFixedTime(new Date('2026-08-12T16:00:00.000Z'))
   await page.goto('http://127.0.0.1:4177/?screenshot', { waitUntil: 'networkidle' })
   await page.locator('body[data-fixture-ready="true"]').waitFor()
   await page.getByRole('radio', { name: 'Light' }).click()
+  // The theme choice sits at the foot of the panel, so the click scrolls there.
+  await page.evaluate(() => {
+    document.activeElement?.blur()
+    window.scrollTo(0, 0)
+  })
+  await page.mouse.move(0, 0)
   await mkdir(resolve(root, 'assets/screenshots'), { recursive: true })
   await page.screenshot({ path: output, animations: 'disabled' })
   process.stdout.write(`Captured current panel screenshot: ${output}\n`)
