@@ -36,13 +36,22 @@ import { createBrotliDecompress, createGunzip } from 'node:zlib'
 export const DEFAULT_MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 
 /**
+ * The URL as an error message names it, without its query string. A source error
+ * is shown in the status panel, and a map-service query carries a bounding box
+ * around the vessel, which is the vessel's position in all but name.
+ */
+function withoutQuery (url: string): string {
+  return url.replace(/[?#].*$/, '')
+}
+
+/**
  * Raised when a response body crosses the caller's cap, by either transport.
  * The queued client retries around it by class, so both transports raise this
  * one type rather than a bare `Error` each phrases for itself.
  */
 export class ResponseTooLargeError extends Error {
   constructor (label: string, url: string, maxResponseBytes: number) {
-    super(`${label} response exceeds ${maxResponseBytes} bytes: ${url}`)
+    super(`${label} response exceeds ${maxResponseBytes} bytes: ${withoutQuery(url)}`)
     this.name = 'ResponseTooLargeError'
   }
 }
@@ -142,7 +151,7 @@ export function requestText (
       return
     }
     if (signal?.aborted === true) {
-      reject(signal.reason ?? new Error(`${label} request aborted: ${url}`))
+      reject(signal.reason ?? new Error(`${label} request aborted: ${withoutQuery(url)}`))
       return
     }
 
@@ -179,7 +188,7 @@ export function requestText (
         : chooseDecoder(res.headers)
       if (choice.kind === 'unsupported') {
         const error = new Error(
-          `${label} response used unsupported Content-Encoding "${choice.coding}": ${url}`
+          `${label} response used unsupported Content-Encoding "${choice.coding}": ${withoutQuery(url)}`
         )
         rejectOnce(error)
         res.destroy(error)
@@ -220,7 +229,7 @@ export function requestText (
         // transport failure, rather than escaping as a bare stream error.
         choice.decoder.on('error', (error: Error) => {
           rejectOnce(new Error(
-            `${label} response could not be decoded: ${error.message}: ${url}`
+            `${label} response could not be decoded: ${error.message}: ${withoutQuery(url)}`
           ))
         })
         res.pipe(choice.decoder)
@@ -246,18 +255,18 @@ export function requestText (
         })
       })
       res.on('aborted', () => {
-        rejectOnce(new Error(`${label} response ended prematurely: ${url}`))
+        rejectOnce(new Error(`${label} response ended prematurely: ${withoutQuery(url)}`))
       })
     })
     const onAbort = (): void => {
       const reason = signal?.reason instanceof Error
         ? signal.reason
-        : new Error(`${label} request aborted: ${url}`)
+        : new Error(`${label} request aborted: ${withoutQuery(url)}`)
       rejectOnce(reason)
       req.destroy()
     }
     const deadline = setTimeout(() => {
-      const error = new Error(`${label} request timed out after ${timeoutMs} ms: ${url}`)
+      const error = new Error(`${label} request timed out after ${timeoutMs} ms: ${withoutQuery(url)}`)
       rejectOnce(error)
       req.destroy()
     }, timeoutMs)
@@ -293,7 +302,7 @@ export async function requestJson (
     maxResponseBytes
   )
   if (response.status < 200 || response.status >= 300) {
-    throw new Error(`${label} HTTP ${response.status} for ${url}`)
+    throw new Error(`${label} HTTP ${response.status} for ${withoutQuery(url)}`)
   }
   return JSON.parse(response.body)
 }

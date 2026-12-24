@@ -149,7 +149,7 @@ function createStubApp (dataDir: string): {
     handleMessage: () => {},
     registerResourceProvider: provider.registerResourceProvider,
     getSelfPath: (path: string) =>
-      path === 'navigation.position' ? { latitude: 41.5, longitude: -71.3 } : undefined,
+      path === 'navigation.position.value' ? { latitude: 41.5, longitude: -71.3 } : undefined,
     getCourse: async () => courseWithoutRoute(),
     resourcesApi: {
       getResource: async () => { throw new Error('no routes provider') }

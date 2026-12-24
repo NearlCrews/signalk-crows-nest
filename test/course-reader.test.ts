@@ -78,7 +78,12 @@ function createMockApp (options: MockOptions): MockApp {
       if (options.selfPathThrows === true) {
         throw new Error('data model unavailable')
       }
-      return options.selfPaths?.[path]
+      // The server returns the whole data-model node for a path, and the reading
+      // itself only for the path's `.value`.
+      const node = path.replace(/\.value$/, '')
+      const value = options.selfPaths?.[node]
+      if (value === undefined || node !== path) return value
+      return { value, $source: 'test.1', timestamp: '2026-01-01T00:00:00.000Z' }
     },
     streambundle: {
       getSelfBus: (path) => {

@@ -75,7 +75,10 @@ export interface CourseReaderApp {
   resourcesApi: {
     getResource: (resType: string, resId: string) => Promise<object>
   }
-  /** Reads a `vessels.self` value from the full data model. */
+  /**
+   * Reads from the `vessels.self` data model. A bare path returns its whole node,
+   * `{ value, $source, timestamp }`, so a reading is asked for as `<path>.value`.
+   */
   getSelfPath: (path: string) => unknown
   /** Stream access, used to watch the Course API deltas. */
   streambundle: {
@@ -212,7 +215,7 @@ export function createCourseReader (config: CourseReaderConfig): CourseReader {
   function readPosition (): Position | null {
     let raw: unknown
     try {
-      raw = app.getSelfPath(SELF_POSITION_PATH)
+      raw = app.getSelfPath(`${SELF_POSITION_PATH}.value`)
     } catch (error) {
       app.debug(`Course reader could not read ${SELF_POSITION_PATH}: ${String(error)}`)
       return null
@@ -224,7 +227,7 @@ export function createCourseReader (config: CourseReaderConfig): CourseReader {
   function readSpeedOverGround (): number | null {
     let raw: unknown
     try {
-      raw = app.getSelfPath(SELF_SOG_PATH)
+      raw = app.getSelfPath(`${SELF_SOG_PATH}.value`)
     } catch (error) {
       app.debug(`Course reader could not read ${SELF_SOG_PATH}: ${String(error)}`)
       return null

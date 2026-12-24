@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
-import { requestText } from '../src/inputs/http-one-shot.js'
+import { requestJson, requestText } from '../src/inputs/http-one-shot.js'
 import { startStubServer } from './helpers.js'
 
 test('requestText enforces a wall-clock deadline while bytes keep arriving', async () => {
@@ -211,6 +211,32 @@ test('requestText surfaces a decompressor failure as a labeled client error', as
         assert.match(error.message, /corrupt/)
         return true
       }
+    )
+  } finally {
+    await server.close()
+  }
+})
+
+/**
+ * A map-service query carries a bounding box centered on the vessel, and a
+ * recorded source error is shown in the status panel, so an error must name
+ * the endpoint without its query string.
+ */
+test('request errors name the endpoint without its query string', async () => {
+  const server = await startStubServer((req, res) => {
+    if (req.url?.startsWith('/slow') === true) return
+    res.writeHead(500, { 'Content-Type': 'text/plain' })
+    res.end('no')
+  })
+  const query = '?geometry=-71.31,41.49,-71.29,41.51'
+  try {
+    await assert.rejects(
+      () => requestJson(`${server.url}/failing${query}`, {}, 1000, 'ArcGIS'),
+      (error: Error) => /HTTP 500 for \S+\/failing$/.test(error.message) && !error.message.includes('41.49')
+    )
+    await assert.rejects(
+      () => requestText(`${server.url}/slow${query}`, {}, 30, 'ArcGIS'),
+      (error: Error) => /timed out after 30 ms: \S+\/slow$/.test(error.message)
     )
   } finally {
     await server.close()
