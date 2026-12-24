@@ -21,33 +21,42 @@ route-corridor, and bridge air-draft alarms.
 > safety-of-life navigation: always cross-check against official charts and
 > your primary instruments.
 
-## What's new in 0.18.0
+## What's new in 0.19.0
 
-This release is configuration panel work. Nothing you have configured changes,
-no alarm changes when it sounds, and the data reaching the chart is unchanged.
-What changes is what the panel calls things and how it behaves under the
-keyboard.
+This release restores the full USCG Light List catalog, brings the `notes`
+provider in line with Signal K 2.38, hardens bridge clearance and route-corridor
+alarm geometry, updates the configuration panel to `signalk-nearlcrews-ui`
+0.15.0, and patches template rendering to Handlebars 4.7.10.
 
-- **The theme choices say what they follow.** The toggle at the foot of the
-  panel now reads Match Admin, Match device, Light, Dark, and Night. The two
-  automatic choices are named for the thing they track rather than for being
-  automatic, and the selector carries its "Panel theme" label. The themes
-  themselves are unchanged, and an explicit choice still persists across
-  visits.
-- **A refused save keeps its buttons reachable.** When the panel holds a save
-  back, which today means an unusable Overpass endpoint, Save and Discard stay
-  in the keyboard tab order and the reason is named on the status line beside
-  them. Both buttons used to leave the tab order, which dropped focus wherever
-  it was standing on one of them.
-- **Clearer save and age wording.** The save bar reports "Nothing to save",
-  "Unsaved changes", "Save sent to the server", and "Save to enable the
-  plugin". In the source health table a relative age of a day or more counts in
-  numbers, so a source last reached yesterday reads "1 day ago".
-- **Focus lands on the heading it announces.** When a status poll clears the
-  recent errors while a "Show source" button holds focus, focus moves to the
-  Plugin status heading rather than to the section around it.
+- **Full USCG Light List coverage.** The importer now discovers the last page
+  of each district automatically across all 120 NAVCEN files, keys each aid by
+  volume and LLNR (`v{volume}_{llnr}`) so cross-volume collisions no longer
+  overwrite about 31,900 aids, and decodes grouped and multi-color lights
+  cleanly.
+- **Signal K 2.38 `notes` compliance.** Every note publishes `title` alongside
+  `name`, missing note and property lookups return `ENOENT` so Signal K answers
+  HTTP 404, `href`-filtered queries return an empty set without querying
+  upstreams, and latched startup errors stay visible if later runtime errors
+  occur.
+- **Safer alarms, geometry, and upstream handling.** OpenSeaMap bridge
+  air-draft checks use the worst-case closed clearance for movable bridges and
+  render bridge clearance rows; route-corridor scans cap outer turns at
+  interior waypoints and include route-hazard ETAs; high-latitude bounding
+  boxes use exact spherical parallels and meridians; ActiveCaptain queries and
+  deduplication handle antimeridian crossings; ArcGIS HTTP 200 error envelopes
+  are rejected; NOAA ENC caches are scoped by scale band; one-shot GET clients
+  follow bounded redirects; and the retired `overpass.kumi.systems` mirror
+  alias is deduplicated.
+- **Configuration panel on `signalk-nearlcrews-ui` 0.15.0.** Numeric fields
+  show inline unit badges, earliest-year inputs validate drafts on blur or
+  Enter instead of clamping mid-keystroke, Save verifies persistence against
+  the server with a brief post-save status-poll grace window, the status
+  section tracks freshness and scrubs request coordinates from errors, and
+  jumping from a recent error opens and focuses the source card in one step.
+- **Template security fix.** Handlebars moves to 4.7.10 to address three
+  JavaScript injection advisories.
 
-See the [v0.18.0 changelog entry](https://github.com/NearlCrews/signalk-crows-nest/blob/main/CHANGELOG.md#v0180)
+See the [v0.19.0 changelog entry](https://github.com/NearlCrews/signalk-crows-nest/blob/main/CHANGELOG.md#v0190)
 and [full release history](https://github.com/NearlCrews/signalk-crows-nest/blob/main/CHANGELOG.md).
 
 ## What it does

@@ -1,6 +1,6 @@
 {
   "name": "signalk-crows-nest",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Imports points of interest from Garmin ActiveCaptain, OpenSeaMap, the USCG Light List, USCG Local Notices to Mariners, NOAA ENC Direct, NOAA CO-OPS, the NGA World Port Index, and USACE as Signal K notes resources, with proximity, route-corridor, and bridge air-draft alarms.",
   "type": "commonjs",
   "main": "dist/index.js",
@@ -174,7 +174,7 @@
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.6",
     "webpack": "^5.114.3",
-    "webpack-cli": "^7.3.3"
+    "webpack-cli": "^7.3.4"
   },
   "overrides": {
     "smol-toml": "1.9.1",

@@ -11,6 +11,10 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+<a id="v0190"></a>
+
+## [0.19.0] - 2026-12-24
+
 ### Changed
 
 - The configuration panel moves to `signalk-nearlcrews-ui` 0.15.0. Numeric
@@ -95,7 +99,7 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Admin behaves after a save: it hands the saved configuration straight back
   to the panel without waiting for the server, so the panel treats that as its
   own value rather than as confirmation. No behavior changes.
-- The Signal K plugin workflow moves to the 2026-10-04 master commit of the
+- The Signal K plugin workflow moves to the 2026-12-05 master commit of the
   reusable plugin CI and drops the `enable-armv7` input, which upstream now
   ignores because it removed the armv7 (Cerbo GX) Node 20 job. The plugin CI
   runs Node 22, 24, and 26, with npm 11 on its Node 22 lanes, so the Node 20
@@ -116,11 +120,8 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   workflow and its formatter dependency are removed, since CI already lints
   every push.
 - The full dependency audit no longer runs on pushes and pull requests. It
-  runs weekly in a scheduled job of the workflow security workflow and inside
-  `npm run verify:release`, and the runtime audit still gates every push.
-- The Signal K plugin workflow also runs weekly, after the other scheduled
-  workflows, so a recent plugin CI run stays among the newest runs the plugin
-  registry reads for the release commit.
+  runs weekly in `weekly.yml` and inside `npm run verify:release`, and the
+  runtime audit still gates every push.
 - Every workflow cancels superseded runs and sets job timeouts. The publish
   workflow now fires when a release is published, skips prereleases, and
   refuses a tag whose commit is not on `main`.
@@ -2447,7 +2448,8 @@ bridges, and locks along it.**
   health through `setPluginStatus`, and documents its HTTP API with
   `getOpenApi`.
 
-[Unreleased]: https://github.com/NearlCrews/signalk-crows-nest/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/NearlCrews/signalk-crows-nest/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/NearlCrews/signalk-crows-nest/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/NearlCrews/signalk-crows-nest/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/NearlCrews/signalk-crows-nest/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/NearlCrews/signalk-crows-nest/compare/v0.15.6...v0.16.0
