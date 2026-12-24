@@ -73,6 +73,11 @@ test('builds normalized sections for a fully populated light, mirroring the huma
   ])
 })
 
+test('a structure type of "N/A" yields no Structure section', () => {
+  const sections = buildLightListSections(record({ structureType: 'N/A' }))
+  assert.equal(section(sections, 'structure'), undefined)
+})
+
 test('omits empty sections and flags an inactive daymark-only aid', () => {
   const sections = buildLightListSections(record({
     daymarkShape: 'square',

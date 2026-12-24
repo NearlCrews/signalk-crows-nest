@@ -22,8 +22,17 @@ const COLOR: Readonly<Record<string, string>> = {
   B: 'blue'
 }
 
-/** Strips a trailing seconds unit ("4s" to "4") from a light-character period token. */
-const TRAILING_SECONDS_PATTERN = /s$/i
+/** A group code such as `(2)`, `(2+1)`, or the letter of a Morse light, `(A)`. */
+const GROUP_PATTERN = /\([^)]*\)/
+
+/** A period token such as `4s`, `2.5s`, or `20S`. */
+const PERIOD_PATTERN = /^(\d+(?:\.\d+)?)s?$/i
+
+/** A run of color codes such as `W` or, for a sector or alternating light, `WRG`. */
+const COLORS_PATTERN = /^[WRGYB]+$/
+
+/** The structure type the list gives an aid that has none, such as a buoy. */
+const NO_STRUCTURE_TYPE = 'N/A'
 
 /**
  * Normalize a USCG nominal-range unit code to a short, friendly label.
@@ -43,36 +52,45 @@ export function heightUnit (unit: string): string {
   return unit.toLowerCase()
 }
 
-/** Translate a single-letter color code to its English name. */
-function humanizeColor (token: string): string {
-  return COLOR[token] ?? token.toLowerCase()
+/** Join words as an English list: "red", "white and red", "white, red, and green". */
+function englishList (words: readonly string[]): string {
+  return words.length > 2
+    ? `${words.slice(0, -1).join(', ')}, and ${words.at(-1) ?? ''}`
+    : words.join(' and ')
 }
 
 /**
  * Translate a USCG-style light character string such as "Fl W 4s" into a
- * comma-separated, lowercase, English phrase such as "flashing, white, 4 s
- * period". Tokens are space-separated on the wire: the first carries the
- * IALA character abbreviation, the second the color, the third the period.
- * A shorter input simply produces a shorter phrase, and a blank one produces
- * no phrase at all, which is why callers go through
- * {@link lightCharacterPhrase} rather than this function directly.
+ * comma-separated English phrase such as "flashing, white, 4 s period". The
+ * IALA character abbreviation comes first. Everything after it is optional and
+ * recognized by shape rather than by place, because the list writes a group
+ * code apart from its character ("Fl (2+1)R 6s"), gives a sector light several
+ * colors ("F W R G"), and leaves the period off a Morse light ("Mo (A) W"). A
+ * token of any other shape is kept as it stands. A blank input produces no
+ * phrase at all, which is why callers go through {@link lightCharacterPhrase}
+ * rather than this function directly.
  */
 function humanizeLightChar (raw: string): string {
-  const tokens = raw.trim().split(/\s+/)
-  const parts: string[] = []
-  if (tokens[0] !== '') {
-    parts.push(humanizeLightCharacter(tokens[0]))
-  }
-  if (tokens.length > 1) {
-    parts.push(humanizeColor(tokens[1]))
-  }
-  if (tokens.length > 2) {
-    const period = tokens[2].replace(TRAILING_SECONDS_PATTERN, '')
-    if (period.length > 0) {
-      parts.push(`${period} s period`)
+  const group = raw.match(GROUP_PATTERN)?.[0] ?? ''
+  const [character = '', ...rest] = raw.replace(GROUP_PATTERN, ' ').trim().split(/\s+/)
+  if (character === '') return ''
+  const colors: string[] = []
+  const others: string[] = []
+  for (const token of rest) {
+    const period = token.match(PERIOD_PATTERN)
+    if (period !== null) {
+      others.push(`${period[1]} s period`)
+    } else if (COLORS_PATTERN.test(token)) {
+      colors.push(...[...token].map((code) => COLOR[code] ?? code))
+    } else {
+      others.push(token)
     }
   }
-  return parts.join(', ')
+  return [
+    humanizeLightCharacter(`${character}${group}`),
+    ...(colors.length > 0 ? [englishList(colors)] : []),
+    ...others
+  ].join(', ')
 }
 
 /**
@@ -126,19 +144,25 @@ function lightLine (record: LightListRecord): string | null {
   return parts.length > 0 ? parts.join(', ') : null
 }
 
+/**
+ * The structure type worth showing, or `undefined` for an aid without one.
+ * Exported so the normalized-section builder leaves out the same placeholder.
+ */
+export function knownStructureType (record: LightListRecord): string | undefined {
+  return record.structureType === NO_STRUCTURE_TYPE ? undefined : record.structureType
+}
+
 /** Compose the Structure line from the structure-type and -height fields. */
 function structureLine (record: LightListRecord): string | null {
-  if (record.structureType === undefined && record.structureHeight === undefined) {
-    return null
-  }
   const parts: string[] = []
-  if (record.structureType !== undefined) {
-    parts.push(record.structureType)
+  const structureType = knownStructureType(record)
+  if (structureType !== undefined) {
+    parts.push(structureType)
   }
   if (record.structureHeight !== undefined) {
     parts.push(`${record.structureHeight.value} ${heightUnit(record.structureHeight.unit)} tall`)
   }
-  return parts.join(', ')
+  return parts.length > 0 ? parts.join(', ') : null
 }
 
 /** Compose the Daymark line from the daymark color and shape fields. */

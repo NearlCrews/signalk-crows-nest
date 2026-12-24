@@ -14,7 +14,7 @@
  */
 
 import type { LightListRecord } from './light-list-types.js'
-import { lightCharacterPhrase, rangeUnit, heightUnit } from './light-list-detail.js'
+import { heightUnit, knownStructureType, lightCharacterPhrase, rangeUnit } from './light-list-detail.js'
 import { pushSection } from '../../shared/normalized-detail.js'
 import type { NormalizedItem, NormalizedSection } from '../../shared/normalized-detail.js'
 
@@ -41,8 +41,9 @@ export function buildLightListSections (record: LightListRecord): NormalizedSect
   pushSection(sections, 'light', 'Light', light)
 
   const structure: NormalizedItem[] = []
-  if (record.structureType !== undefined) {
-    structure.push({ label: 'Type', value: record.structureType, kind: 'text' })
+  const structureType = knownStructureType(record)
+  if (structureType !== undefined) {
+    structure.push({ label: 'Type', value: structureType, kind: 'text' })
   }
   if (record.structureHeight !== undefined) {
     structure.push({ label: 'Height', value: record.structureHeight.value, kind: 'measure', unit: heightUnit(record.structureHeight.unit) })

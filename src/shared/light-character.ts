@@ -30,6 +30,11 @@ const LIGHT_CHARACTER: Readonly<Record<string, string>> = {
   FFl: 'fixed and flashing'
 }
 
+/** The same phrases keyed without case: the USCG Light List also writes `FL`. */
+const PHRASE_BY_UPPERCASE: ReadonlyMap<string, string> = new Map(
+  Object.entries(LIGHT_CHARACTER).map(([abbreviation, phrase]) => [abbreviation.toUpperCase(), phrase])
+)
+
 /** Pattern that splits a light character into its base and optional group. */
 const LIGHT_CHARACTER_PATTERN = /^([A-Za-z]+)(\(.+\))?$/
 
@@ -43,6 +48,6 @@ export function humanizeLightCharacter (raw: string): string {
   if (match === null) {
     return raw
   }
-  const base = LIGHT_CHARACTER[match[1]] ?? match[1]
+  const base = PHRASE_BY_UPPERCASE.get(match[1].toUpperCase()) ?? match[1]
   return match[2] !== undefined ? `${base} ${match[2]}` : base
 }

@@ -9,7 +9,7 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { renderLightListDetail } from '../src/inputs/uscg-light-list/light-list-detail.js'
+import { lightCharacterPhrase, renderLightListDetail } from '../src/inputs/uscg-light-list/light-list-detail.js'
 import type { LightListRecord } from '../src/inputs/uscg-light-list/light-list-types.js'
 
 function record (overrides: Partial<LightListRecord>): LightListRecord {
@@ -99,4 +99,37 @@ test('a light character that humanizes to nothing still renders its range and fo
     nominalRange: { value: 14, unit: 'NAUT MI' }
   }))
   assert.ok(html.includes('<strong>Light:</strong> 14 NM range.'))
+})
+
+test('every light-character spelling the Light List uses reads as English', () => {
+  // The spellings are taken from the live list: the group code stands apart
+  // from the character and moves around, a sector light names several colors,
+  // and a Morse light carries no period.
+  const phrases: Record<string, string> = {
+    'Fl W 4s': 'flashing, white, 4 s period',
+    'Fl G 2.5s': 'flashing, green, 2.5 s period',
+    'Q R': 'quick flashing, red',
+    'Mo (A) W': 'Morse (A), white',
+    'Fl (2+1)R 6s': 'flashing (2+1), red, 6 s period',
+    'Oc (2)W 10s': 'occulting (2), white, 10 s period',
+    'Fl (5) W 20S': 'flashing (5), white, 20 s period',
+    'Fl G (2)W 10s': 'flashing (2), green and white, 10 s period',
+    'Al WR 20s': 'alternating, white and red, 20 s period',
+    'Oc WRG 6s': 'occulting, white, red, and green, 6 s period',
+    'F R W G': 'fixed, red, white, and green',
+    'FL Y 3s': 'flashing, yellow, 3 s period',
+    STROBE: 'STROBE'
+  }
+  for (const [raw, phrase] of Object.entries(phrases)) {
+    assert.equal(lightCharacterPhrase(raw), phrase, raw)
+  }
+})
+
+test('a structure type of "N/A" renders no Structure type', () => {
+  // The list gives most floating aids a structure type of "N/A".
+  assert.ok(!renderLightListDetail(record({ structureType: 'N/A' })).includes('Structure'))
+  assert.ok(renderLightListDetail(record({
+    structureType: 'N/A',
+    structureHeight: { value: 12, unit: 'FT' }
+  })).includes('<strong>Structure:</strong> 12 ft tall.'))
 })

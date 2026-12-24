@@ -33,6 +33,10 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every one in San Francisco Bay among them. The plugin now finds the last file
   of each district by itself. The missing aids arrive with the first refresh
   after the update.
+- Light List popups now describe about 1,150 more lights correctly. A light with
+  a group code or several colors was garbled: `Mo (A) W` read "Morse, (a), W s
+  period" and now reads "Morse (A), white". The placeholder "Structure: N/A" on
+  buoys is gone.
 - An aid that moves from one Light List file to another no longer disappears
   until the next change to the list.
 - Route hazard alerts now include the estimated time of arrival. The speed over
