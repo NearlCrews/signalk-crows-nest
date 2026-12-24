@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict'
 import {
   concurrencyProblem,
-  cronSchedules,
   jobEvents,
   jobsWithoutTimeout,
   playwrightInstallGaps,
   runsDevTreeAudit,
-  runsOnMonday,
   splitJobs,
   workflowTriggers
 } from './workflow-guards.mjs'
@@ -75,6 +73,14 @@ assert.equal(concurrencyProblem(twoJobs), 'declares no workflow-level concurrenc
 assert.equal(concurrencyProblem(concurrency(workflowRefGroup, 'true')), undefined)
 assert.match(concurrencyProblem(concurrency(workflowRefGroup, 'false')), /cancel-in-progress: true/)
 assert.match(concurrencyProblem(concurrency('ci', 'true')), /must group runs/)
+const calledWorkflow = (group) =>
+  concurrency(group, 'true').replace('  pull_request:\n', '  workflow_call:\n  pull_request:\n')
+assert.match(
+  concurrencyProblem(calledWorkflow(workflowRefGroup)),
+  /its own literal name/,
+  'a called workflow that shares its caller\'s group would cancel the caller'
+)
+assert.equal(concurrencyProblem(calledWorkflow(`codeql-${expression('github.ref')}`)), undefined)
 assert.equal(
   concurrencyProblem(concurrency(`publish-${expression('github.event.release.tag_name')}`, 'false'), { mustFinish: true }),
   undefined,
@@ -99,14 +105,6 @@ assert.deepEqual(
   triggers,
   'a condition the guard cannot read is treated as every trigger'
 )
-
-// Schedules.
-const crons = cronSchedules("on:\n  schedule:\n    - cron: '17 6 * * 1'\n    - cron: \"5 23 * * 0,3\"\n")
-assert.deepEqual(crons.map(({ minuteOfDay }) => minuteOfDay), [377, 1385], 'cron times read as minutes after midnight')
-assert.deepEqual(crons.map(runsOnMonday), [true, false], 'Monday is matched by day-of-week')
-assert.equal(runsOnMonday({ dayOfWeek: '*' }), true, 'a daily schedule runs on Monday')
-assert.equal(runsOnMonday({ dayOfWeek: '0-2' }), true, 'a range holding Monday runs on Monday')
-assert.equal(runsOnMonday({ dayOfWeek: '2-5' }), false, 'a range without Monday does not')
 
 // Development-tree audit.
 assert.equal(runsDevTreeAudit('npm run verify', scripts), false, 'the runtime audit is not a dev-tree audit')

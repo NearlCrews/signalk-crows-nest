@@ -60,33 +60,23 @@ export function jobEvents (jobBody, triggers) {
   return terms.every((event) => event !== undefined) ? triggers.filter((event) => terms.includes(event)) : triggers
 }
 
-/** Every schedule in the workflow as minutes after midnight UTC, with its day-of-week field. */
-export function cronSchedules (workflow) {
-  return [...workflow.matchAll(/^\s+- cron:\s*['"]([^'"]+)['"]/gm)].map(([, cron]) => {
-    const [minute, hour, , , dayOfWeek] = cron.trim().split(/\s+/)
-    return { cron, minuteOfDay: Number(hour) * 60 + Number(minute), dayOfWeek }
-  })
-}
-
-/** Whether a cron day-of-week field includes Monday (1, a list or range holding it, or every day). */
-export function runsOnMonday ({ dayOfWeek }) {
-  return dayOfWeek === '*' || dayOfWeek.split(',').some((part) => {
-    const range = /^(\d)-(\d)$/.exec(part)
-    return part === '1' || (range !== null && Number(range[1]) <= 1 && Number(range[2]) >= 1)
-  })
-}
-
 /**
  * Why the workflow-level concurrency block is wrong, or undefined when it is
  * right. Runs are grouped by workflow and ref and superseded runs cancelled,
- * except in a workflow whose run must finish, such as a publish.
+ * except in a workflow whose run must finish, such as a publish. A workflow that
+ * another one calls sees the caller's name in `github.workflow`, and sharing the
+ * caller's group would cancel the caller, so it must spell its own name out.
  */
 export function concurrencyProblem (workflow, { mustFinish = false } = {}) {
   const block = /^concurrency:[ \t]*\n((?: {2}.*\n?)+)/m.exec(workflow)?.[1]
   if (block === undefined) return 'declares no workflow-level concurrency'
   const cancel = /^ {2}cancel-in-progress:\s*(true|false)\s*$/m.exec(block)?.[1]
   if (mustFinish) return cancel === 'false' ? undefined : 'must set cancel-in-progress: false'
-  if (!/^ {2}group:\s*\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\s*$/m.test(block)) {
+  if (workflowTriggers(workflow).includes('workflow_call')) {
+    if (!/^ {2}group:\s*[\w-]+-\$\{\{ github\.ref \}\}\s*$/m.test(block)) {
+      return 'is called by another workflow, so it must group runs by its own literal name and github.ref'
+    }
+  } else if (!/^ {2}group:\s*\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\s*$/m.test(block)) {
     return 'must group runs by github.workflow and github.ref'
   }
   return cancel === 'true' ? undefined : 'must set cancel-in-progress: true'
@@ -141,7 +131,7 @@ export function playwrightProjectsRun (command, scripts, projects) {
 }
 
 /** The browser a Playwright project launches, spelled the way `playwright install` takes it. */
-export function projectEngine (project) {
+function projectEngine (project) {
   const use = project.use ?? {}
   return use.channel ?? use.browserName ?? use.defaultBrowserType ?? 'chromium'
 }

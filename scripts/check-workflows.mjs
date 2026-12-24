@@ -2,14 +2,12 @@ import { readdir, readFile } from 'node:fs/promises'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import {
   concurrencyProblem,
-  cronSchedules,
   expandCommands,
   jobEvents,
   jobsWithoutTimeout,
   playwrightInstallGaps,
   playwrightProjectsRun,
   runsDevTreeAudit,
-  runsOnMonday,
   splitJobs,
   workflowTriggers
 } from './workflow-guards.mjs'
@@ -38,6 +36,9 @@ if (playwrightProjects.length === 0) {
 // Publishing must run to the end once it starts, so it keeps its run instead
 // of being cancelled by a newer one.
 const PUBLISH_WORKFLOW = 'npm-publish.yml'
+
+// The one workflow allowed a schedule, and the workflows it calls.
+const WEEKLY_WORKFLOW = 'weekly.yml'
 
 for (const [name, workflow] of workflows) {
   const path = `${workflowDirectory}/${name}`
@@ -113,34 +114,26 @@ for (const [pattern, reason] of [
   if (pattern.test(pluginCi)) failures.push(`plugin-ci.yml must not carry ${reason}.`)
 }
 
-// The weekly development-tree audit rides in an already scheduled workflow
-// rather than a file of its own, so it adds no run on the main HEAD. The
-// registry reads only the newest 20 runs for a release commit, so every
-// scheduled workflow is a fixed set, and plugin-ci runs weekly after all of
-// them to keep a fresh run of its own in that window.
-const SCHEDULED_WORKFLOWS = ['codeql.yml', 'plugin-ci.yml', 'workflow-security.yml']
-const scheduled = [...workflows].filter(([, workflow]) => workflowTriggers(workflow).includes('schedule'))
-const scheduledNames = scheduled.map(([name]) => name).sort()
-if (scheduledNames.join() !== SCHEDULED_WORKFLOWS.join()) {
-  failures.push(`Only ${SCHEDULED_WORKFLOWS.join(', ')} may run on a schedule; found ${scheduledNames.join(', ')}.`)
+// GitHub switches off a workflow that has a schedule after 60 days without
+// repository activity, and its push and pull request runs stop with it. So one
+// workflow holds every schedule and nothing that gates a change.
+const weekly = workflows.get(WEEKLY_WORKFLOW) ?? ''
+const weeklyTriggers = workflowTriggers(weekly)
+if (weeklyTriggers.join() !== 'schedule,workflow_dispatch') {
+  failures.push(`${WEEKLY_WORKFLOW} must run on its schedule and on demand, and on nothing else.`)
 }
-const workflowSecurityJobs = splitJobs(workflows.get('workflow-security.yml') ?? '')
-const weeklyAudit = [...workflowSecurityJobs.values()].some((body) => {
-  const events = jobEvents(body, workflowTriggers(workflows.get('workflow-security.yml') ?? ''))
-  return events.includes('schedule') && !events.includes('push') && !events.includes('pull_request') &&
-    runsDevTreeAudit(body, scripts)
-})
-if (!weeklyAudit) {
-  failures.push('workflow-security.yml must run the development-tree audit in a job gated to its schedule.')
+for (const [name, workflow] of workflows) {
+  if (name !== WEEKLY_WORKFLOW && workflowTriggers(workflow).includes('schedule')) {
+    failures.push(`${name} must not carry a schedule; add the job to ${WEEKLY_WORKFLOW}.`)
+  }
 }
-const pluginCiCrons = cronSchedules(pluginCi).filter(runsOnMonday)
-const otherMondayCrons = scheduled
-  .filter(([name]) => name !== 'plugin-ci.yml')
-  .flatMap(([, workflow]) => cronSchedules(workflow))
-  .filter(runsOnMonday)
-const latestOther = Math.max(...otherMondayCrons.map((schedule) => schedule.minuteOfDay))
-if (pluginCiCrons.length === 0 || pluginCiCrons.some((schedule) => schedule.minuteOfDay <= latestOther)) {
-  failures.push('plugin-ci.yml must run on a weekly Monday schedule later than every other Monday schedule.')
+if (!runsDevTreeAudit(weekly, scripts)) {
+  failures.push(`${WEEKLY_WORKFLOW} must run the development-tree audit.`)
+}
+for (const called of ['codeql.yml', 'workflow-security.yml']) {
+  if (!weekly.includes(`uses: ./.github/workflows/${called}`)) {
+    failures.push(`${WEEKLY_WORKFLOW} must call ${called}.`)
+  }
 }
 
 const publish = workflows.get(PUBLISH_WORKFLOW) ?? ''
@@ -154,6 +147,10 @@ for (const expected of [
   'gitHead'
 ]) {
   if (!publish.includes(expected)) failures.push(`${PUBLISH_WORKFLOW} must retain ${expected}.`)
+}
+// npm's trusted publishing needs the identity permission and no stored token.
+if (!/^ {6}id-token: write$/m.test(publish) || /NODE_AUTH_TOKEN|NPM_TOKEN/.test(publish)) {
+  failures.push(`${PUBLISH_WORKFLOW} must publish through trusted publishing, with id-token: write and no npm token.`)
 }
 
 const workflowSecurity = workflows.get('workflow-security.yml') ?? ''

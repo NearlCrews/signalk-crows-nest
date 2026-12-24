@@ -4,20 +4,24 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/dependabot.yml'
       - '.github/workflows/**'
   pull_request:
     branches: [main]
     paths:
+      - '.github/dependabot.yml'
       - '.github/workflows/**'
-  schedule:
-    - cron: '17 6 * * 1'
+  # weekly.yml calls this for the weekly check.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A called workflow sees its caller's name in `github.workflow`, so the group is
+# spelled out: sharing the caller's group would cancel the weekly run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: workflow-security-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,29 +49,7 @@ jobs:
         uses: zizmorcore/zizmor-action@cc914d7f3750a2d13d75c7f184a1060aa0e9d482 # v0.6.4
         with:
           advanced-security: false
-          online-audits: false
-
-  # The weekly audit of the complete dependency tree, development tooling
-  # included. It lives in this already scheduled workflow, rather than in one
-  # of its own, so it adds no run on the main HEAD: the Signal K plugin
-  # registry reads only the newest 20 runs for a release commit, and every
-  # extra run there can push the plugin-ci run it credits out of that window.
-  # It never gates a push or a pull request, because a toolchain advisory
-  # carries no runtime exposure for an operator. The runtime audit gates every
-  # push inside `npm run verify`, and `npm run verify:release` runs this same
-  # full audit before a release. A scheduled failure emails the owner.
-  dependency-audit:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          package-manager-cache: false
-      # npm audit reads package-lock.json, so no install is needed.
-      - name: Audit the full dependency tree
-        run: npm run audit:full
+          # Looks up each pinned action for known vulnerabilities and checks that
+          # its version comment matches the pinned commit.
+          online-audits: true
+          version: 1.33.1

@@ -67,8 +67,11 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # id-token: write lets npm attach a provenance attestation to the published
-    # package; contents: read is the least privilege the checkout needs.
+    # id-token: write lets npm's trusted publishing exchange this job's identity
+    # for a short-lived publish credential and attach a provenance attestation,
+    # so the repository stores no npm token. The package's trusted publisher on
+    # npmjs.com names this file, so renaming it breaks publishing. contents: read
+    # is the least privilege the checkout needs.
     permissions:
       id-token: write
       contents: read
@@ -90,8 +93,6 @@ jobs:
       - run: >-
           npx --yes npm@12.0.2 publish ./artifacts/signalk-crows-nest-*.tgz
           --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Verify registry source commit
         run: |
           EXPECTED_GIT_HEAD="$(git rev-parse HEAD)"

@@ -17,10 +17,13 @@ provenance requires. `pack:release` also records the tagged commit as
 `gitHead` inside the tarball. After publication, the workflow reads that field
 back from npm and fails unless it matches the release checkout.
 
-The workflow reads the `NPM_TOKEN` repository secret (an npm Automation
-token, or a Granular token with publish and read access to this package).
-Secret names are case-insensitive in GitHub Actions, but `NPM_TOKEN` is the
-canonical form.
+Publishing uses npm's
+[trusted publishing](https://docs.npmjs.com/trusted-publishers): npm accepts the
+publish job's own identity, so the repository stores no npm token. That trust is
+set once, on the package's settings page at npmjs.com, and names the GitHub
+owner `NearlCrews`, the repository `signalk-crows-nest`, and the workflow file
+`npm-publish.yml`, with npm publish allowed. Renaming the workflow file breaks
+publishing until that page is updated.
 
 The package's `files` field publishes `dist/`, `public/`, `assets/`,
 `CHANGELOG.md`, and `THIRD_PARTY_NOTICES.md`. npm also includes `package.json`,
@@ -74,9 +77,8 @@ Before creating the GitHub release:
    registry scores, so it also blocks every push inside `npm run verify`.
    `npm run audit:full` covers the development toolchain as well. An advisory
    there carries no runtime exposure for an operator, so it never blocks a
-   push or a pull request: it runs weekly in a schedule-gated job of
-   `workflow-security.yml` and at release time inside
-   `npm run verify:release`. When it fails, take the fix that exists, or hold
+   push or a pull request: it runs weekly in `weekly.yml` and at release time
+   inside `npm run verify:release`. When it fails, take the fix that exists, or hold
    the release until one does. Do not add an allowlist to either audit.
 
 4. Update `README.md`, `CHANGELOG.md`, and the `docs/` tree if the release
@@ -136,7 +138,7 @@ Node.js 20 leg does not build the panel:
 Babel 8 requires Node.js 22.18 or newer (or 24.11 or newer), so the panel
 toolchain is exercised
 on Node.js 22 and 24 only. The official Signal K plugin CI
-(`.github/workflows/plugin-ci.yml`) exercises Node.js 22 and 24 across Linux
+(`.github/workflows/plugin-ci.yml`) exercises Node.js 22, 24, and 26 across Linux
 x64, Linux arm64, macOS, and Windows. It no longer has an armv7 (Cerbo GX) or
 Node.js 20 job, so the ci.yml Node.js 20 leg is the only Node.js 20 coverage,
 and no CI exercises 32-bit ARM. The publish workflow runs on Node.js 22. The `engines` field in `package.json` is

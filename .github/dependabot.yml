@@ -27,8 +27,10 @@ updates:
         update-types:
           - minor
           - patch
+    # A major update arrives alone, outside the groups above. The Node typings
+    # follow the runtime floor in package.json, so their majors are held back.
     ignore:
-      - dependency-name: '*'
+      - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
     labels:
