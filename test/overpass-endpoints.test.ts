@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_OVERPASS_ENDPOINT,
   RECOMMENDED_OVERPASS_FALLBACK_ENDPOINTS,
+  canonicalOverpassMirrorKey,
   normalizeFallbackEndpoints,
   resolvePrimaryEndpoint
 } from '../src/shared/overpass-endpoints.js'
@@ -11,13 +12,37 @@ test('the default endpoint is the FOSSGIS main instance', () => {
   assert.equal(DEFAULT_OVERPASS_ENDPOINT, 'https://overpass-api.de/api/interpreter')
 })
 
-test('the recommended fallbacks are full-planet mirrors and exclude regional extracts', () => {
-  assert.ok(RECOMMENDED_OVERPASS_FALLBACK_ENDPOINTS.length >= 1)
-  // osm.ch is a Switzerland-only extract: it must never be suggested as a
-  // worldwide fallback because it answers a non-Swiss bbox with zero elements.
+test('the recommended fallbacks are full-planet mirrors and exclude regional extracts and aliases', () => {
+  assert.deepEqual(RECOMMENDED_OVERPASS_FALLBACK_ENDPOINTS, [
+    'https://overpass.private.coffee/api/interpreter'
+  ])
+  // osm.ch is a Switzerland-only extract and kumi.systems is a DNS CNAME alias
+  // for private.coffee; neither belongs in the recommended fallback list.
   for (const endpoint of RECOMMENDED_OVERPASS_FALLBACK_ENDPOINTS) {
     assert.ok(!endpoint.includes('osm.ch'), 'osm.ch is regional and must not be a recommended fallback')
+    assert.ok(!endpoint.includes('kumi.systems'), 'kumi.systems aliases private.coffee and must not be duplicated')
   }
+})
+
+test('normalizeFallbackEndpoints collapses known mirror CNAME aliases to a single entry', () => {
+  assert.equal(
+    canonicalOverpassMirrorKey('https://overpass.kumi.systems/api/interpreter'),
+    'https://overpass.private.coffee/api/interpreter'
+  )
+  assert.deepEqual(
+    normalizeFallbackEndpoints([
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://overpass.private.coffee/api/interpreter'
+    ]),
+    ['https://overpass.kumi.systems/api/interpreter']
+  )
+  assert.deepEqual(
+    normalizeFallbackEndpoints([
+      'https://overpass.private.coffee/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter'
+    ]),
+    ['https://overpass.private.coffee/api/interpreter']
+  )
 })
 
 test('normalizeFallbackEndpoints trims, drops blanks and non-strings, and dedupes in order', () => {

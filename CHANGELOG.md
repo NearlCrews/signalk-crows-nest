@@ -13,10 +13,17 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The configuration panel moves to signalk-nearlcrews-ui 0.14.2. Checkboxes,
-  switches, and radio groups with an invalid value now draw a dashed outline.
-  Section titles, borders, and focus rings are repainted, and the panel bundle
-  is slightly smaller.
+- The configuration panel moves to `signalk-nearlcrews-ui` 0.15.0. Numeric
+  fields display inline unit badges (`m`, `ft`, `min`, `h`, `s`), checkboxes,
+  switches, and radio groups with an invalid value draw a dashed outline, and
+  inline host identifiers use segment-breaking `Code` spans.
+- Earliest-year filters (`MinimumYearField`) now validate drafts on blur or
+  Enter instead of clamping mid-keystroke, so typing a four-digit year works
+  without interruption while partial years block Save with an inline error.
+- Saving in the configuration panel verifies persistence by reading the plugin
+  configuration back from the server and surfaces a persistent danger outcome
+  if the save fails, while suppressing transient status-poll errors during the
+  brief post-save plugin restart window.
 - The status section's freshness note now reads "Checked 5 seconds ago" while
   the status is current and "Out of date: updated 20 seconds ago" with a warning
   mark once three polls in a row have gone unanswered. Screen readers are told
@@ -24,6 +31,9 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Jumping from a recent error to its source card now opens the Data sources
   section and the card, then moves focus to the card's heading button in one
   step.
+- Overpass fallback mirror defaults drop the retired `overpass.kumi.systems`
+  CNAME alias (which resolves to `overpass.private.coffee`) and deduplicate
+  both hostnames onto a single failover attempt.
 
 ### Fixed
 
@@ -31,14 +41,33 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   doubled the number of files it splits the list into, and the plugin still
   read only the first 61 of 120, which left out about 27,500 of 57,900 aids,
   every one in San Francisco Bay among them. The plugin now finds the last file
-  of each district by itself. The missing aids arrive with the first refresh
-  after the update.
+  of each district by itself and keys each aid by both volume and LLNR
+  (`v{volume}_{llnr}`) so aids in different volumes that share an LLNR no
+  longer overwrite one another (restoring about 31,900 aids across the seven
+  volumes). The missing aids arrive with the first refresh after the update.
 - Light List popups now describe about 1,150 more lights correctly. A light with
   a group code or several colors was garbled: `Mo (A) W` read "Morse, (a), W s
   period" and now reads "Morse (A), white". The placeholder "Structure: N/A" on
   buoys is gone.
 - An aid that moves from one Light List file to another no longer disappears
   until the next change to the list.
+- Signal K 2.38 `notes` resource compliance: every note now publishes `title`
+  alongside `name`, missing note and property lookups throw `ENOENT` so the
+  server responds with HTTP 404, `href`-filtered queries return an empty set
+  without fanning out to upstreams, and latched startup errors stay visible
+  when subsequent runtime errors are reported.
+- OpenSeaMap bridge air-draft checks now prefer the worst-case closed clearance
+  (`seamark:bridge:clearance_height_closed`) for movable bridges, and bridge
+  detail popups and structured sections render fixed, closed, and open
+  clearances.
+- Route-corridor hazard scans now cover the outer turn wedge at interior
+  waypoints with circular endpoint caps, and high-latitude bounding boxes in
+  `positionToBbox` compute exact spherical parallels and meridians instead of
+  diagonal corner projections.
+- ActiveCaptain bounding-box queries split antimeridian-crossing boxes,
+  deduplication unwraps longitudes across the antimeridian, ArcGIS queries
+  reject HTTP 200 JSON error envelopes, NOAA ENC on-disk caches are scoped by
+  scale band, and one-shot GET clients follow bounded HTTP redirects safely.
 - Route hazard alerts now include the estimated time of arrival. The speed over
   ground was read in a shape the server never returns, so the ETA was always
   left out.
@@ -69,9 +98,14 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Signal K plugin workflow moves to the 2026-10-04 master commit of the
   reusable plugin CI and drops the `enable-armv7` input, which upstream now
   ignores because it removed the armv7 (Cerbo GX) Node 20 job. The plugin CI
-  runs Node 22 and 24 only, with npm 11 on its Node 22 lanes, so the Node 20
+  runs Node 22, 24, and 26, with npm 11 on its Node 22 lanes, so the Node 20
   leg in CI is the only Node 20 coverage and no CI exercises 32-bit ARM.
   `engines.node` is unchanged.
+- Added `npm run test:upstreams` (`scripts/check-upstreams.mjs`) to verify all
+  eight live upstream data sources on demand, added `@arethetypeswrong/cli` to
+  `package:check`, tightened `audit:runtime` to `npm audit --omit=dev`, enabled
+  `noUncheckedIndexedAccess` on the shipped TypeScript build, and extended
+  typed promise lint rules across `test/`, `tests/`, and `fixtures/browser/`.
 - CI runs each check once per push. The Node 22 leg runs the full
   verification gate, and the Node 20 leg now only builds the plugin and runs
   the unit tests on the runtime floor. A new `panel-browser` job runs the

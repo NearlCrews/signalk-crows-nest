@@ -19,6 +19,29 @@ export default [
     rules: {
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
+      'no-void': ['error', { allowAsStatement: true }]
+    }
+  },
+  // Extend typed promise checks across unit tests, browser tests, and the
+  // browser fixture so unhandled rejections cannot hide behind test helpers.
+  {
+    files: ['test/**/*.ts', 'tests/**/*.ts', 'fixtures/browser/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: {
+        project: ['tsconfig.test.json', 'tsconfig.browser.json'],
+        tsconfigRootDir: import.meta.dirname
+      }
+    },
+    plugins: { '@typescript-eslint': plugins['typescript-eslint'].plugin },
+    rules: {
+      '@typescript-eslint/no-floating-promises': ['error', {
+        allowForKnownSafeCalls: [
+          { from: 'package', name: ['describe', 'it', 'suite', 'test'], package: 'node:test' }
+        ]
+      }],
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
       'no-void': ['error', { allowAsStatement: true }]
     }
   },

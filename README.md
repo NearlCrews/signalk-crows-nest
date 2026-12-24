@@ -39,7 +39,7 @@ keyboard.
   in the keyboard tab order and the reason is named on the status line beside
   them. Both buttons used to leave the tab order, which dropped focus wherever
   it was standing on one of them.
-- **Clearer save and age wording.** The save bar reports "All changes saved",
+- **Clearer save and age wording.** The save bar reports "Nothing to save",
   "Unsaved changes", "Save sent to the server", and "Save to enable the
   plugin". In the source health table a relative age of a day or more counts in
   numbers, so a source last reached yesterday reads "1 day ago".
@@ -323,7 +323,7 @@ caches while retaining the on-disk data used for offline operation.
 
 This project targets Node 20.3 or newer, or 22 or newer (`engines.node` is
 `^20.3.0 || >=22`, which excludes Node 21), and develops against
-`@signalk/server-api` 2.32.0 or newer, with TypeScript 7 and the exact shared
+`@signalk/server-api` 2.38.0 or newer, with TypeScript 7 and the exact shared
 UI package `signalk-nearlcrews-ui` pinned in `package.json` (development only).
 The full local toolchain supports Node 22 from 22.22.2, Node 24 from 24.15.0,
 and Node 26, while the published plugin runtime keeps its Node 20.3
@@ -335,7 +335,7 @@ cd signalk-crows-nest
 npm install          # install dependencies
 npm run build        # compile the plugin and bundle the panel
 npm test             # node:test suite via tsx
-npm run typecheck    # type-check the plugin, the panel, and the tests
+npm run typecheck    # type-check the plugin, panel, tests, and browser suite
 npm run lint         # code, Markdown, and spelling checks
 npm run lint:fix     # lint and auto-fix
 npm run hooks        # enable the pre-commit and pre-push hooks once per clone

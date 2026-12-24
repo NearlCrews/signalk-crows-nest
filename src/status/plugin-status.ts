@@ -147,9 +147,18 @@ export function createPluginStatus (sources: ReadonlyArray<StatusSource>): Plugi
         // a fresh failure.
         state.lastSkip = null
       }
-      recentErrors.unshift({ at: new Date().toISOString(), message, source })
-      if (recentErrors.length > MAX_RECENT_ERRORS) {
-        recentErrors.length = MAX_RECENT_ERRORS
+      const nowIso = new Date().toISOString()
+      const latest = recentErrors[0]
+      if (latest !== undefined && latest.source === source && latest.message === message) {
+        // Collapse consecutive identical failures (for example, replayed
+        // bbox-debounce failure-cooldown rejections on every chart poll) onto
+        // one entry so they cannot evict distinct errors from other sources.
+        latest.at = nowIso
+      } else {
+        recentErrors.unshift({ at: nowIso, message, source })
+        if (recentErrors.length > MAX_RECENT_ERRORS) {
+          recentErrors.length = MAX_RECENT_ERRORS
+        }
       }
     },
 

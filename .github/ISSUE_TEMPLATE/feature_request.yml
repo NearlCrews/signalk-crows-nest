@@ -39,7 +39,7 @@ body:
     id: poi-types
     attributes:
       label: Data sources, POI types, and resources
-      description: If the request involves a specific data source (ActiveCaptain, OpenSeaMap, USCG Light List, or NOAA ENC Direct), specific POI types, or Signal K resource paths, list them here.
+      description: If the request involves a specific data source (ActiveCaptain, OpenSeaMap, USCG Light List, USCG Local Notice to Mariners, NOAA ENC Direct, NOAA CO-OPS, NGA World Port Index, or USACE locks and dams), specific POI types, or Signal K resource paths, list them here.
       placeholder: |
         Data source: OpenSeaMap
         POI types: LocalKnowledge, Navigational

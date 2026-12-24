@@ -23,12 +23,6 @@ const EARTH_RADIUS_KM = 6371
 /** Mean radius of the Earth in meters, the unit the distance helpers return. */
 const EARTH_RADIUS_METERS = EARTH_RADIUS_KM * 1000
 
-/** Compass bearing (degrees) from the center toward the north-west corner. */
-const NW_BEARING_DEGREES = -45
-
-/** Compass bearing (degrees) from the center toward the south-east corner. */
-const SE_BEARING_DEGREES = 135
-
 function toRadians (degrees: number): number {
   return (degrees * Math.PI) / 180
 }
@@ -126,37 +120,22 @@ export function distanceMeters (a: Position, b: Position): number {
 }
 
 /**
- * Build a bounding box that fully encloses a search circle.
+ * Build the exact spherical bounding box that encloses a search circle.
  *
  * `distanceMeters` is the search radius: every point within that radius of the
- * center must fall inside the returned box. The box is derived by projecting
- * the center toward the north-west corner (bearing -45 degrees) and the
- * south-east corner (bearing 135 degrees). To make each cardinal edge sit at
- * least `distanceMeters` from the center, the corners are projected at
- * `distanceMeters * sqrt(2)` (a corner of a square is that much further from
- * the center than an edge). Projecting the corners at only `distanceMeters`
- * would inscribe the box inside the circle and silently drop points that lie
- * within the radius but near due north, south, east, or west.
+ * center falls inside the returned box at every latitude, including high
+ * latitudes and polar caps. The latitude bounds are `lat +/- delta` clamped to
+ * `[-90, 90]`, and when the circle does not include a pole the longitude
+ * half-width is the exact spherical tangent `asin(sin(delta) / cos(lat))`
+ * (Jan Matuschek's spherical bounding-box theorem). When the circle reaches or
+ * encloses either pole, the box spans all longitudes (`west = -180`,
+ * `east = 180`).
  *
- * Note: the legacy implementation returned a positional array
- * `[west, north, east, south]` and indexed the input position as
- * `[longitude, latitude]`. This typed version takes a `Position` object and
- * returns a `Bbox` object instead.
- *
- * Known limitations:
- *
- * - An antimeridian-crossing result uses `west > east`. Consumers must retain
- *   that wrapped representation or split it into two ordinary boxes.
- * - Not pole-aware. At a latitude extremely close to +/-90 degrees, one
- *   degree of longitude collapses toward zero meters, so the projected NW
- *   and SE corner longitudes wrap and the returned box can be degenerate.
- *
- * The input position is range-checked before projection, and the projected
- * latitude is clamped to `[-90, 90]`.
+ * An antimeridian-crossing result uses `west > east`. Consumers must retain
+ * that wrapped representation or split it into two ordinary boxes.
  *
  * Throws when `position` carries an invalid coordinate or `distanceMeters` is
- * not a finite non-negative number. Every upstream that consumes the returned
- * box expects valid edges.
+ * not a finite non-negative number.
  *
  * @param position - The center of the bounding box.
  * @param distanceMeters - Search radius in meters that the box must enclose.
@@ -169,17 +148,30 @@ export function positionToBbox (position: Position, distanceMeters: number): Bbo
   if (!Number.isFinite(distanceMeters) || distanceMeters < 0) {
     throw new Error('positionToBbox: distanceMeters must be a finite non-negative number')
   }
-  // Corner-to-center distance for a square whose edges sit distanceMeters out.
-  const cornerDistanceKm = (distanceMeters * Math.SQRT2) / 1000
-  const northWest = projectPosition(position, NW_BEARING_DEGREES, cornerDistanceKm)
-  const southEast = projectPosition(position, SE_BEARING_DEGREES, cornerDistanceKm)
+  const angularRadius = distanceMeters / EARTH_RADIUS_METERS
+  const deltaLatDeg = toDegrees(angularRadius)
+  const north = Math.min(90, position.latitude + deltaLatDeg)
+  const south = Math.max(-90, position.latitude - deltaLatDeg)
+  const latRad = toRadians(position.latitude)
 
-  return {
-    north: Math.min(90, northWest.latitude),
-    south: Math.max(-90, southEast.latitude),
-    east: southEast.longitude,
-    west: northWest.longitude
+  let west: number
+  let east: number
+  if (Math.abs(latRad) + angularRadius >= Math.PI / 2 || angularRadius >= Math.PI) {
+    west = -180
+    east = 180
+  } else {
+    const sinRatio = Math.sin(angularRadius) / Math.cos(latRad)
+    if (sinRatio >= 1) {
+      west = -180
+      east = 180
+    } else {
+      const deltaLonDeg = toDegrees(Math.asin(sinRatio))
+      west = wrapLongitude(position.longitude - deltaLonDeg)
+      east = wrapLongitude(position.longitude + deltaLonDeg)
+    }
   }
+
+  return { north, south, east, west }
 }
 
 /**
@@ -253,17 +245,17 @@ export function projectPointOntoLeg (
     Math.min(1, Math.max(-1, Math.sin(angularDistanceToPoint) * Math.sin(bearingToPoint - bearingToEnd)))
   )
 
-  // The along-track angle is acos(cos(d13) / cos(dxt)). Math.acos yields a
-  // value in [0, pi], so it is always non-negative. The sign is recovered
-  // from the bearing delta: a point more than 90 degrees off the leg bearing
-  // lies behind the start, so its along-track distance is negative.
-  const alongTrackRatio = Math.cos(angularDistanceToPoint) / Math.cos(crossTrackAngular)
-  const alongTrackAngular = Math.acos(Math.min(1, Math.max(-1, alongTrackRatio)))
-  const directionSign = Math.cos(bearingToPoint - bearingToEnd) >= 0 ? 1 : -1
+  // Compute the signed along-track angle directly via atan2, which avoids the
+  // precision loss of acos(cos(d13) / cos(dxt)) at short ranges (sub-50 m) and
+  // naturally yields a negative value when the foot lies behind the leg start.
+  const alongTrackAngular = Math.atan2(
+    Math.sin(angularDistanceToPoint) * Math.cos(bearingToPoint - bearingToEnd),
+    Math.cos(angularDistanceToPoint)
+  )
 
   return {
     crossTrackMeters: crossTrackAngular * radiusMeters,
-    alongTrackMeters: directionSign * alongTrackAngular * radiusMeters
+    alongTrackMeters: alongTrackAngular * radiusMeters
   }
 }
 

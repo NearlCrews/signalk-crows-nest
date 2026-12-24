@@ -5,6 +5,7 @@ import {
   lengthDisplayBounds,
   lengthDisplayFromMeters,
   lengthMetersFromDisplay,
+  lengthNamedUnit,
   lengthUnitLabel,
   resolveUnitSystem
 } from '../src/panel/unit-system.js'
@@ -78,6 +79,8 @@ test('typed imperial values round-trip stably through the stored meters', () => 
 test('the unit label names the display unit', () => {
   assert.equal(lengthUnitLabel('metric'), 'meters')
   assert.equal(lengthUnitLabel('imperial'), 'feet')
+  assert.deepEqual(lengthNamedUnit('metric'), { symbol: 'm', name: 'meters' })
+  assert.deepEqual(lengthNamedUnit('imperial'), { symbol: 'ft', name: 'feet' })
 })
 
 // -- fetchLengthUnitSystem --------------------------------------------------

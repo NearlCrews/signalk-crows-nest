@@ -166,7 +166,7 @@ test('listPointsOfInterest filters by bbox and tags every summary with the sourc
       { south: 41, west: -72, north: 43, east: -70 }, '')
     assert.equal(inside.length, 1)
     assert.equal(inside[0].source, USCG_LIGHT_LIST_SOURCE_ID)
-    assert.equal(inside[0].id, '12345')
+    assert.equal(inside[0].id, 'v1_12345')
     assert.equal(inside[0].type, 'Navigational')
     assert.equal(inside[0].skIcon, 'navigation-structure')
     // The deep link points at OpenSeaMap with a marker at the record's
@@ -195,7 +195,7 @@ test('getDetails returns a fully rendered detail view with attribution', async (
       status,
       getCurrentPosition: () => undefined
     })
-    const view = await source.getDetails('12345')
+    const view = await source.getDetails('v1_12345')
     assert.equal(view.source, USCG_LIGHT_LIST_SOURCE_ID)
     assert.equal(view.type, 'Navigational')
     assert.ok(view.description !== undefined)
@@ -228,7 +228,14 @@ test('getDetails rejects for an unknown id', async () => {
       status,
       getCurrentPosition: () => undefined
     })
-    await assert.rejects(() => source.getDetails('does-not-exist'))
+    await assert.rejects(
+      () => source.getDetails('does-not-exist'),
+      (error: Error & { code?: string }) => error.code === 'ENOENT'
+    )
+    await assert.rejects(
+      () => source.getDetails('toString'),
+      (error: Error & { code?: string }) => error.code === 'ENOENT'
+    )
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -337,7 +344,7 @@ test('files left behind by a larger export are not read as further pages', async
       getCurrentPosition: () => ({ latitude: 42.36, longitude: -71.05 })
     })
     await source.refreshAll()
-    assert.deepEqual(Object.keys(store.snapshot().records), ['1', '2', '3', '4', '5', '6'])
+    assert.deepEqual(Object.keys(store.snapshot().records), ['v1_1', 'v1_2', 'v1_3', 'v1_4', 'v1_5', 'v1_6'])
     assert.ok(!events.some((event) => event.startsWith('error:')), 'a leftover file is not a failure')
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -508,7 +515,7 @@ test('minimumYear drops records whose modifiedDate is older than the threshold',
     const summaries = await source.listPointsOfInterest(
       { north: 50, south: 30, east: -60, west: -80 }, '')
     assert.equal(summaries.length, 1, 'only the post-2000 record survives')
-    assert.equal(summaries[0].id, '200')
+    assert.equal(summaries[0].id, 'v1_200')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

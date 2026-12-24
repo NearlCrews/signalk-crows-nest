@@ -74,7 +74,7 @@ export default function RefreshSecondsField ({
         </>
       )}
       layout='inline'
-      unit='seconds'
+      unit={{ symbol: 's', name: 'seconds' }}
       value={value}
       onValueChange={onChange}
       min={MIN_BBOX_DEBOUNCE_SECONDS}

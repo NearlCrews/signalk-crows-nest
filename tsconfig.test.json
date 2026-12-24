@@ -9,7 +9,10 @@
     // uses predates that and reports TS1479 for the import; nodenext models the
     // runtime the suite actually runs on: nodenext admits require(esm).
     "module": "nodenext",
-    "moduleResolution": "nodenext"
+    "moduleResolution": "nodenext",
+    // Keep strict indexed-access checks on shipped plugin and panel sources
+    // while allowing direct array indexing in test assertions after length checks.
+    "noUncheckedIndexedAccess": false
   },
   "include": ["test/**/*"],
   "exclude": ["node_modules", "dist"]

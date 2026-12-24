@@ -303,9 +303,12 @@ export function createCourseReader (config: CourseReaderConfig): CourseReader {
     if (a.routeId !== b.routeId || a.waypoints.length !== b.waypoints.length) {
       return false
     }
-    return a.waypoints.every((waypoint, i) =>
-      waypoint.latitude === b.waypoints[i].latitude &&
-      waypoint.longitude === b.waypoints[i].longitude)
+    return a.waypoints.every((waypoint, i) => {
+      const other = b.waypoints[i]
+      return other !== undefined &&
+        waypoint.latitude === other.latitude &&
+        waypoint.longitude === other.longitude
+    })
   }
 
   /**

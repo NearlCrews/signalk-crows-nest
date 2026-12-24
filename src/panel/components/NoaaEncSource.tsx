@@ -7,9 +7,10 @@
  */
 
 import type * as React from 'react'
-import type { Dispatch } from 'react'
-import { FieldGroup, LabeledField, Select } from 'signalk-nearlcrews-ui'
+import { use, type Dispatch } from 'react'
+import { Code, FieldGroup, LabeledField, Select } from 'signalk-nearlcrews-ui'
 import type { ConfigAction } from '../config-reducer.js'
+import { FieldValidityContext } from '../hooks/field-validity-context.js'
 import { DEFAULT_MINIMUM_YEAR } from '../../shared/year-filter.js'
 import { DEFAULT_NOAA_ENC_DEBOUNCE_SECONDS } from '../../shared/bbox-debounce-bounds.js'
 import { DEFAULT_SCALE_BAND, SCALE_BAND_LABELS, SCALE_BANDS } from '../../shared/scale-band.js'
@@ -25,6 +26,8 @@ interface Props {
   dispatch: Dispatch<ConfigAction>
 }
 
+export const NOAA_ENC_MIN_YEAR_FIELD_KEY = 'noaa-enc-min-year'
+
 /** The configuration fields for the NOAA ENC Direct source. */
 export default function NoaaEncSource ({ state, dispatch }: Props): React.ReactElement {
   // Dedupe defaults on: an absent value is treated as checked.
@@ -35,6 +38,9 @@ export default function NoaaEncSource ({ state, dispatch }: Props): React.ReactE
   const includeRocks = state.noaaEncIncludeRocks === true
   const band = state.noaaEncScaleBand ?? DEFAULT_SCALE_BAND
   const minimumSurveyYear = state.noaaEncMinimumSurveyYear ?? DEFAULT_MINIMUM_YEAR
+  const validityContext = use(FieldValidityContext)
+  const hasAdvancedError =
+    validityContext?.validity.invalidFields.has(NOAA_ENC_MIN_YEAR_FIELD_KEY) === true
 
   return (
     <>
@@ -82,7 +88,7 @@ export default function NoaaEncSource ({ state, dispatch }: Props): React.ReactE
           </Select>
         </LabeledField>
       </IncludeToggles>
-      <SourceAdvanced>
+      <SourceAdvanced tone={hasAdvancedError ? 'danger' : undefined}>
         <FieldGroup legend='Refresh and freshness'>
           <RefreshSecondsField
             upstreamHint={'NOAA refreshes ENC data weekly, so the 30 minute ' +
@@ -92,12 +98,18 @@ export default function NoaaEncSource ({ state, dispatch }: Props): React.ReactE
             onChange={(seconds) => dispatch({ type: 'setNoaaEncRefreshSeconds', seconds })}
           />
           <MinimumYearField
+            fieldKey={NOAA_ENC_MIN_YEAR_FIELD_KEY}
             label='Earliest survey year'
-            hint={'Hide features whose hydrographic survey was conducted before ' +
-            'this year. Leave at 0 to import every survey. SORDAT is the ' +
-            'survey date, not the chart refresh date, so a feature surveyed ' +
-            'in 1985 carries that year even though NOAA refreshes the chart ' +
-            'weekly. Features with no recorded survey date are always included.'}
+            hint={
+              <>
+                Hide features whose hydrographic survey was conducted before
+                this year. Leave at 0 to import every survey.{' '}
+                <Code break='segments'>SORDAT</Code> is the survey date, not
+                the chart refresh date, so a feature surveyed in 1985 carries
+                that year even though NOAA refreshes the chart weekly. Features
+                with no recorded survey date are always included.
+              </>
+            }
             value={minimumSurveyYear}
             onChange={(year) => dispatch({ type: 'setNoaaEncMinimumSurveyYear', year })}
           />

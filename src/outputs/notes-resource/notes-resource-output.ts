@@ -15,6 +15,7 @@ import { buildNoteResource, readProperty } from './note-builder.js'
 import { resolveBbox } from './resource-query.js'
 import { buildPoiTypesString } from '../../shared/poi-type-selection.js'
 import { debugIsEnabled } from '../../shared/debug.js'
+import { createNotFoundError } from '../../shared/errors.js'
 import { PLUGIN_ID } from '../../shared/plugin-id.js'
 import type { PoiSummary } from '../../shared/types.js'
 
@@ -44,6 +45,12 @@ function buildMethods (context: OutputContext): ResourceProviderMethods {
       const logDebug = debugIsEnabled(app.debug)
       if (logDebug) {
         app.debug(`Incoming request to list note resources - query: ${JSON.stringify(query)}`)
+      }
+      // Crow's Nest notes are geographic and never carry a Signal K `href`
+      // linking them to another resource, so a client filtering notes attached
+      // to a specific waypoint or route gets an empty map immediately.
+      if (query.href !== undefined && query.href !== '') {
+        return {}
       }
       // Resolve the bbox first: a Freeboard probe without a viewport is the
       // common no-op, and bailing here skips the upstream list request.
@@ -160,7 +167,7 @@ function buildMethods (context: OutputContext): ResourceProviderMethods {
       }
       const value = readProperty(note, property)
       if (value === undefined) {
-        throw new Error(`Resource ${id} has no property ${property}`)
+        throw createNotFoundError(`Resource ${id} has no property ${property}`)
       }
       // Omit `timestamp` from the property-value response when the note has
       // none. The whole-resource path already follows this rule; mirroring

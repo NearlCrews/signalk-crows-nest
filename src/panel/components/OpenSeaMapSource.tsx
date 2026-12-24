@@ -8,9 +8,11 @@
  */
 
 import type * as React from 'react'
-import type { Dispatch } from 'react'
+import { use, type Dispatch } from 'react'
 import { FieldGroup } from 'signalk-nearlcrews-ui'
 import type { ConfigAction } from '../config-reducer.js'
+import { endpointInvalidMessage } from '../endpoint-validation.js'
+import { FieldValidityContext } from '../hooks/field-validity-context.js'
 import { DEFAULT_MINIMUM_YEAR } from '../../shared/year-filter.js'
 import { DEFAULT_OVERPASS_ENDPOINT } from '../../shared/overpass-endpoints.js'
 import { DEFAULT_OPENSEAMAP_DEBOUNCE_SECONDS } from '../../shared/bbox-debounce-bounds.js'
@@ -28,10 +30,16 @@ interface Props {
   dispatch: Dispatch<ConfigAction>
 }
 
+export const OPENSEAMAP_MIN_YEAR_FIELD_KEY = 'openseamap-min-year'
+
 /** The configuration fields for the OpenSeaMap source. */
 export default function OpenSeaMapSource ({ state, dispatch }: Props): React.ReactElement {
   // Dedupe defaults on: an absent value is treated as checked.
   const dedupeEnabled = state.openSeaMapDedupe !== false
+  const validityContext = use(FieldValidityContext)
+  const hasAdvancedError =
+    endpointInvalidMessage(state) !== undefined ||
+    validityContext?.validity.invalidFields.has(OPENSEAMAP_MIN_YEAR_FIELD_KEY) === true
 
   return (
     <>
@@ -39,7 +47,7 @@ export default function OpenSeaMapSource ({ state, dispatch }: Props): React.Rea
         selected={state.openSeaMapSeamarkGroups ?? []}
         onChange={(groups) => dispatch({ type: 'setOpenSeaMapSeamarkGroups', groups })}
       />
-      <SourceAdvanced>
+      <SourceAdvanced tone={hasAdvancedError ? 'danger' : undefined}>
         <FieldGroup legend='Connection'>
           <EndpointUrlField
             value={state.openSeaMapEndpoint ?? DEFAULT_OVERPASS_ENDPOINT}
@@ -59,6 +67,7 @@ export default function OpenSeaMapSource ({ state, dispatch }: Props): React.Rea
             onChange={(seconds) => dispatch({ type: 'setOpenSeaMapRefreshSeconds', seconds })}
           />
           <MinimumYearField
+            fieldKey={OPENSEAMAP_MIN_YEAR_FIELD_KEY}
             label='Earliest update year'
             hint={'Hide OSM elements whose last-edit timestamp is older than ' +
             'this year. Leave at 0 to import every element. The timestamp is ' +

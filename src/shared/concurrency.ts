@@ -37,7 +37,7 @@ export async function mapWithConcurrency<T, R> (
       }
       const index = next
       next += 1
-      results[index] = await fn(items[index], index)
+      results[index] = await fn(items[index] as T, index)
     }
   }
   const workerCount = Math.min(limit, items.length)

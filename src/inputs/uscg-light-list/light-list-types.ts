@@ -80,6 +80,22 @@ export interface LightListRecord {
   inactive: boolean
 }
 
+/**
+ * Build the unique record id for one USCG Light List aid.
+ *
+ * In the official USCG Light List, `LIGHT_LIST_NUMBER` restarts at 5 in each
+ * of the seven Volumes (Volumes I through VII), so bare LLNRs collide across
+ * districts (over half of all US aids share an LLNR with another volume).
+ * Qualifying the LLNR with its volume keeps every volume's aids distinct while
+ * remaining path-safe (`/^[A-Za-z0-9_-]+$/`) for Signal K resource and
+ * notification paths.
+ */
+export function lightListRecordId (
+  record: Pick<LightListRecord, 'volume' | 'llnr'>
+): string {
+  return `v${record.volume}_${record.llnr}`
+}
+
 /** Headers from a successful GeoJSON download, used for conditional GET. */
 export interface DistrictHeaders {
   lastModified?: string
@@ -91,13 +107,16 @@ export interface DistrictMeta extends DistrictHeaders {
   recordCount: number
   fetchedAt: string
   /**
-   * LLNRs that came from this district file. Persisted so a re-upsert can
-   * remove the previous record set before adding the new one, even across a
-   * cold start. Tracked per (district, page) because one district has up to
-   * fifteen pages and the LightListRecord shape carries only the district,
-   * not the page.
+   * Record ids (`v<volume>_<llnr>`) that came from this district file.
+   * Persisted so a re-upsert can remove the previous record set before adding
+   * the new one, even across a cold start.
    */
-  llnrs: number[]
+  ids?: string[]
+  /**
+   * Legacy numeric LLNR list from older on-disk indexes. Read only to detect
+   * format drift on load so metadata reconciliation upgrades the file cleanly.
+   */
+  llnrs?: number[]
 }
 
 /** The on-disk index: per-district metadata plus the merged record map. */

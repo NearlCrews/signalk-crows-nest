@@ -44,13 +44,13 @@ test('store round-trips a district write and reload', async () => {
     const store2 = createLightListStore(dir)
     const reloaded = await store2.load()
     assert.equal(Object.keys(reloaded.records).length, 2)
-    assert.equal(reloaded.records['100'].name, 'Light 100')
-    assert.equal(reloaded.districts.D01_1.recordCount, 2)
+    assert.equal(reloaded.records.v1_100?.name, 'Light 100')
+    assert.equal(reloaded.districts.D01_1?.recordCount, 2)
     assert.equal(
-      reloaded.districts.D01_1.lastModified,
+      reloaded.districts.D01_1?.lastModified,
       'Thu, 22 May 2026 09:26:29 GMT'
     )
-    assert.equal(reloaded.districts.D01_1.etag, '"abc"')
+    assert.equal(reloaded.districts.D01_1?.etag, '"abc"')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -66,9 +66,9 @@ test('store replaces a district on re-upsert (no record bleed)', async () => {
     await store.flush()
     const reloaded = await createLightListStore(dir).load()
     // Records 100 and 101 should be gone; only 200 remains under D01_1.
-    assert.equal(reloaded.records['100'], undefined)
-    assert.equal(reloaded.records['101'], undefined)
-    assert.equal(reloaded.records['200'].llnr, 200)
+    assert.equal(reloaded.records.v1_100, undefined)
+    assert.equal(reloaded.records.v1_101, undefined)
+    assert.equal(reloaded.records.v1_200?.llnr, 200)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -87,7 +87,7 @@ test('a record that moves to an earlier page survives the refresh of its former 
     store.upsertDistrict('D01', 2, [sampleRecord(103)], {})
     await store.flush()
     const reloaded = await createLightListStore(dir).load()
-    assert.deepEqual(Object.keys(reloaded.records), ['100', '102', '103'])
+    assert.deepEqual(Object.keys(reloaded.records), ['v1_100', 'v1_102', 'v1_103'])
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -114,15 +114,40 @@ test('store keeps records from other districts when one district is re-upserted'
     const store = createLightListStore(dir)
     await store.load()
     store.upsertDistrict('D01', 1, [sampleRecord(100)], {})
-    store.upsertDistrict('D05', 1, [sampleRecord(500, 'D05')], {})
+    store.upsertDistrict('D05', 1, [{ ...sampleRecord(500, 'D05'), volume: 2 }], {})
     // Re-upsert D01_1 with a new record set.
     store.upsertDistrict('D01', 1, [sampleRecord(101)], {})
     await store.flush()
     const reloaded = await createLightListStore(dir).load()
     // D05's record survives; D01's previous record is replaced.
-    assert.equal(reloaded.records['500'].llnr, 500)
-    assert.equal(reloaded.records['100'], undefined)
-    assert.equal(reloaded.records['101'].llnr, 101)
+    assert.equal(reloaded.records.v2_500?.llnr, 500)
+    assert.equal(reloaded.records.v1_100, undefined)
+    assert.equal(reloaded.records.v1_101?.llnr, 101)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('store keeps distinct aids sharing an LLNR across different USCG Light List volumes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'll-store-'))
+  try {
+    const store = createLightListStore(dir)
+    await store.load()
+    const d01Aid = { ...sampleRecord(650, 'D01'), volume: 1, name: 'Boston Aid 650' }
+    const d05Aid = {
+      ...sampleRecord(650, 'D05'),
+      volume: 2,
+      name: 'Hatteras Aid 650',
+      position: { latitude: 35.2, longitude: -75.5 }
+    }
+    store.upsertDistrict('D01', 1, [d01Aid], {})
+    store.upsertDistrict('D05', 1, [d05Aid], {})
+    assert.equal(store.recordCount(), 2)
+    await store.flush()
+    const reloaded = await createLightListStore(dir).load()
+    assert.equal(Object.keys(reloaded.records).length, 2)
+    assert.equal(reloaded.records.v1_650?.name, 'Boston Aid 650')
+    assert.equal(reloaded.records.v2_650?.name, 'Hatteras Aid 650')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -341,13 +366,13 @@ test('load repairs same-size page and metadata disagreement', async () => {
 
     const store2 = createLightListStore(dir)
     const reloaded = await store2.load()
-    assert.deepEqual(reloaded.districts.D01_1.llnrs, [200])
-    assert.equal(reloaded.districts.D01_1.lastModified, undefined)
-    assert.equal(reloaded.districts.D01_1.etag, undefined)
+    assert.deepEqual(reloaded.districts.D01_1?.ids, ['v1_200'])
+    assert.equal(reloaded.districts.D01_1?.lastModified, undefined)
+    assert.equal(reloaded.districts.D01_1?.etag, undefined)
 
     store2.upsertDistrict('D01', 1, [sampleRecord(300)], {})
-    assert.equal(reloaded.records['200'], undefined)
-    assert.equal(reloaded.records['300']?.llnr, 300)
+    assert.equal(reloaded.records.v1_200, undefined)
+    assert.equal(reloaded.records.v1_300?.llnr, 300)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

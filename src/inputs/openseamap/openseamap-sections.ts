@@ -15,8 +15,14 @@
  */
 
 import type { OverpassElement } from './overpass-client.js'
-import { tagValue, humanizeEnum, readFamilyTags, readLightTags } from './openseamap-detail.js'
-import type { FamilyTags, LightTags } from './openseamap-detail.js'
+import {
+  tagValue,
+  humanizeEnum,
+  readBridgeClearanceTags,
+  readFamilyTags,
+  readLightTags
+} from './openseamap-detail.js'
+import type { BridgeClearanceTags, FamilyTags, LightTags } from './openseamap-detail.js'
 import { humanizeLightCharacter } from '../../shared/light-character.js'
 import { pushSection } from '../../shared/normalized-detail.js'
 import type { NormalizedItem, NormalizedSection } from '../../shared/normalized-detail.js'
@@ -88,6 +94,21 @@ function lightItems (light: LightTags): NormalizedItem[] {
 }
 
 /**
+ * Items for bridge vertical clearances (`seamark:bridge:clearance_height*` and
+ * generic `maxheight` fallbacks). Mirrors `buildBridgeClearanceLine`.
+ */
+function clearanceItems (clearance: BridgeClearanceTags): NormalizedItem[] {
+  const items: NormalizedItem[] = []
+  pushMeasure(items, 'Vertical clearance', clearance.fixed, 'm')
+  pushMeasure(items, 'Closed clearance', clearance.closed, 'm')
+  pushMeasure(items, 'Open clearance', clearance.open, 'm')
+  if (items.length === 0) {
+    pushMeasure(items, 'Vertical clearance', clearance.fallback, 'm')
+  }
+  return items
+}
+
+/**
  * Items for the free-prose tags (`seamark:information`, `seamark:notice`),
  * each a `note`. Mirrors the Information and Notice paragraphs.
  */
@@ -113,6 +134,7 @@ export function buildOpenSeaMapSections (
   const { tags } = element
   const sections: NormalizedSection[] = []
   pushSection(sections, 'feature', 'Feature', familyItems(family))
+  pushSection(sections, 'clearance', 'Clearance', clearanceItems(readBridgeClearanceTags(tags)))
   pushSection(sections, 'light', 'Light', lightItems(light))
   pushSection(sections, 'notes', 'Notes', noteItems(tags))
   return sections

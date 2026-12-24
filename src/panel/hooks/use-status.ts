@@ -67,13 +67,22 @@ export interface UseStatusResult {
   lastUpdatedMs: number | null
 }
 
+/**
+ * Grace window after a Save request during which transient recoverable poll
+ * failures are held back so a plugin restart does not flash a false
+ * "Status unavailable" danger banner over an already-loaded snapshot.
+ */
+const POST_SAVE_RESTART_GRACE_MS = 8000
+
 /** Poll the plugin status endpoint and expose the latest snapshot. */
-export function useStatus (): UseStatusResult {
+export function useStatus (saveRequestedAt: number | null = null): UseStatusResult {
   const [status, setStatus] = useState<StatusSnapshot | null>(null)
   const [error, setError] = useState<StatusPollError | null>(null)
   const [lastUpdatedMs, setLastUpdatedMs] = useState<number | null>(null)
   const canceled = useRef(false)
   const inFlight = useRef(false)
+  const saveRequestedAtRef = useRef<number | null>(saveRequestedAt)
+  saveRequestedAtRef.current = saveRequestedAt
   // The JSON of the last snapshot we committed to state, so a byte-identical
   // poll is detected with one stringify of the new body rather than
   // stringifying both the previous and the new snapshot every 5 s.
@@ -97,6 +106,18 @@ export function useStatus (): UseStatusResult {
      */
     function commitError (next: StatusPollError): void {
       if (canceled.current) return
+      // Hold back transient recoverable poll errors briefly right after a Save
+      // request while Signal K restarts the plugin, provided a previous status
+      // snapshot is already on screen. Authentication expiry (401/403) is
+      // non-recoverable and always reports immediately.
+      if (
+        next.recoverable &&
+        lastSnapshotJson.current !== null &&
+        saveRequestedAtRef.current !== null &&
+        Date.now() - saveRequestedAtRef.current < POST_SAVE_RESTART_GRACE_MS
+      ) {
+        return
+      }
       setError((previous) => (
         previous !== null &&
         previous.message === next.message &&

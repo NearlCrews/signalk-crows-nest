@@ -112,6 +112,9 @@ export function scanRouteCorridor (input: RouteCorridorScanInput): CorridorPoi[]
   for (let leg = 0; leg < legPoints.length - 1; leg++) {
     const start = legPoints[leg]
     const end = legPoints[leg + 1]
+    if (start === undefined || end === undefined) {
+      continue
+    }
     const legLengthMeters = distanceMeters(start, end)
     // A zero-length or malformed leg has no direction to project onto; skip
     // it. routeDistanceToLegStart is unchanged because the leg adds no length.
@@ -128,15 +131,42 @@ export function scanRouteCorridor (input: RouteCorridorScanInput): CorridorPoi[]
       if (!Number.isFinite(projection.crossTrackMeters) || !Number.isFinite(projection.alongTrackMeters)) {
         continue
       }
-      // Outside the corridor, behind the leg start, or beyond the leg end.
-      if (Math.abs(projection.crossTrackMeters) > corridorHalfWidthMeters) {
-        continue
-      }
-      if (projection.alongTrackMeters < 0 || projection.alongTrackMeters > legLengthMeters) {
-        continue
+      // Compute the point's effective along-track and signed cross-track
+      // distance to this leg segment. Points whose perpendicular foot falls
+      // between start and end use the perpendicular distance; points just past
+      // a waypoint fall inside a circular cap of radius corridorHalfWidthMeters
+      // around the leg's endpoints, closing the outer turn wedge at route bends.
+      let alongTrackOnLeg: number
+      let crossTrackMeters: number
+      if (projection.alongTrackMeters < 0) {
+        // Never reach behind the vessel's starting position (leg 0 start);
+        // circular endpoint caps apply at interior waypoints (leg > 0).
+        if (leg === 0) continue
+        const distToStart = distanceMeters(start, poi.position)
+        if (!Number.isFinite(distToStart) || distToStart > corridorHalfWidthMeters) {
+          continue
+        }
+        alongTrackOnLeg = 0
+        crossTrackMeters = projection.crossTrackMeters < 0 ? -distToStart : distToStart
+      } else if (projection.alongTrackMeters > legLengthMeters) {
+        // Never reach past the final destination waypoint (last leg end);
+        // circular endpoint caps apply at interior turning waypoints.
+        if (leg === legPoints.length - 2) continue
+        const distToEnd = distanceMeters(end, poi.position)
+        if (!Number.isFinite(distToEnd) || distToEnd > corridorHalfWidthMeters) {
+          continue
+        }
+        alongTrackOnLeg = legLengthMeters
+        crossTrackMeters = projection.crossTrackMeters < 0 ? -distToEnd : distToEnd
+      } else {
+        if (Math.abs(projection.crossTrackMeters) > corridorHalfWidthMeters) {
+          continue
+        }
+        alongTrackOnLeg = projection.alongTrackMeters
+        crossTrackMeters = projection.crossTrackMeters
       }
 
-      const alongTrackDistanceMeters = routeDistanceToLegStart + projection.alongTrackMeters
+      const alongTrackDistanceMeters = routeDistanceToLegStart + alongTrackOnLeg
       const existing = flagged.get(poi.id)
       if (existing !== undefined) {
         // A POI exactly at a waypoint or sitting near a route bend can
@@ -147,7 +177,7 @@ export function scanRouteCorridor (input: RouteCorridorScanInput): CorridorPoi[]
         // distance would otherwise be reported in the warn message even
         // though the route passes much closer on a later leg.
         const existingAbsCross = Math.abs(existing.crossTrackDistanceMeters)
-        const newAbsCross = Math.abs(projection.crossTrackMeters)
+        const newAbsCross = Math.abs(crossTrackMeters)
         if (existingAbsCross < newAbsCross) continue
         if (existingAbsCross === newAbsCross &&
             existing.alongTrackDistanceMeters <= alongTrackDistanceMeters) continue
@@ -159,7 +189,7 @@ export function scanRouteCorridor (input: RouteCorridorScanInput): CorridorPoi[]
         name: poi.name,
         position: poi.position,
         alongTrackDistanceMeters,
-        crossTrackDistanceMeters: projection.crossTrackMeters
+        crossTrackDistanceMeters: crossTrackMeters
       }
       if (sogForEta !== undefined) {
         corridorPoi.etaSeconds = alongTrackDistanceMeters / sogForEta

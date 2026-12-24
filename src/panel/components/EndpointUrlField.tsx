@@ -32,6 +32,7 @@ export default function EndpointUrlField ({ value, onChange }: Props): React.Rea
         </>
       }
       error={primaryEndpointError(value)}
+      errorLive='polite'
     >
       <TextInput
         type='url'

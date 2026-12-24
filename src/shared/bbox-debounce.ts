@@ -412,7 +412,10 @@ export function createBboxDebounceCache<T extends NonNullable<unknown>> (
     if (nearSouth) near.push({ eastCells: 0, northCells: -1, distance: southDistance })
     near.sort((a, b) => a.distance - b.distance)
     for (const { eastCells, northCells } of near.slice(0, 2)) {
-      const neighbor = snapBbox(translateBbox(bbox, eastCells, northCells))
+      const translated = translateBbox(bbox, eastCells, northCells)
+      if (translated.south < -90 || translated.north > 90) continue
+      const neighbor = snapBbox(translated)
+      if (neighbor.south < -90 || neighbor.north > 90) continue
       const key = bboxKey(neighbor, extraKey)
       // `peek` rather than `get`: a mere proximity check must not bump the
       // neighbor's LRU recency and shield an idle tile from eviction.

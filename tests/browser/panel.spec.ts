@@ -1,22 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { PANEL_LABEL_DEFAULTS } from 'signalk-nearlcrews-ui'
+import { PACKAGE_VERSION, PANEL_LABEL_DEFAULTS } from 'signalk-nearlcrews-ui'
 
 // The installed shared UI's version, which the built remote must stamp on its
 // root. The exact pin, its agreement with the installed package, and the stamp
 // inside the bundle are asserted by the library's own `snui-check-consumer`
 // command (`npm run check:panel`); this spec only proves the mounted panel
 // reports that same version at runtime.
-const uiPackage: unknown = JSON.parse(
-  readFileSync(resolve('node_modules/signalk-nearlcrews-ui/package.json'), 'utf8')
-)
-if (typeof uiPackage !== 'object' || uiPackage === null ||
-    !('version' in uiPackage) || typeof uiPackage.version !== 'string') {
-  throw new Error('signalk-nearlcrews-ui package.json carries no version string')
-}
-const uiVersion = uiPackage.version
+const uiVersion = PACKAGE_VERSION
 
 // Copy owned by `signalk-nearlcrews-ui` rather than by this panel: the save
 // confirmation comes from its SaveActionBar and the panel overrides neither it
@@ -178,8 +169,8 @@ test('preserves unknown configuration keys through an edit and save request', as
 test('provides deterministic populated state for the release screenshot', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-12T16:00:00.000Z'))
   await gotoFixture(page, '?screenshot')
-  await page.getByRole('radio', { name: 'Light' }).click()
-  await expect(page.getByRole('radio', { name: 'Light' })).toBeChecked()
+  await themeChoice(page, 'light').click()
+  await expect(themeChoice(page, 'light')).toBeChecked()
   await expect(page.getByText('Reachable', { exact: true })).toHaveCount(8)
   await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(7)
   // Every card header carries a healthy pill whose accessible text is the
@@ -518,4 +509,44 @@ test('moves focus to the revealed card when jumping to a source', async ({ page 
   const focused = page.locator(':focus')
   await expect(focused).toHaveAccessibleName('OpenSeaMap')
   await expect(focused).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('lets the operator type a four-digit minimum year, blocks Save on partial years, and resets on Discard', async ({ page }) => {
+  await gotoFixture(page)
+  await page.getByRole('button', { name: 'OpenSeaMap', exact: true }).click()
+  await page.getByRole('button', { name: 'Advanced' }).first().click()
+
+  const year = page.getByRole('spinbutton', { name: /Earliest update year/ })
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+
+  // Typing a four-digit year character by character must not clamp `"2"` to
+  // `"1900"` mid-keystroke.
+  await year.fill('')
+  await year.pressSequentially('2015')
+  await expect(year).toHaveValue('2015')
+  await expect(save).toBeEnabled()
+
+  // Leaving an incomplete year (below 1900) blocks Save and surfaces a polite
+  // error once focus leaves the input.
+  await year.fill('')
+  await year.pressSequentially('201')
+  await expect(save).toBeDisabled()
+  await page.getByRole('button', { name: 'Data sources' }).focus()
+  await expect(year).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText('Enter 0 to include every year, or a year from 1900 to 9999.')).toBeVisible()
+
+  // Discard clears the invalid draft and restores the committed value.
+  await page.getByRole('button', { name: 'Discard', exact: true }).click()
+  await expect(year).toHaveValue('0')
+  await expect(year).not.toHaveAttribute('aria-invalid', 'true')
+})
+
+test('surfaces a danger outcome and keeps Save enabled when server readback fails', async ({ page }) => {
+  await gotoFixture(page, '?save-error')
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await save.click()
+
+  const saveStatus = page.locator('[data-snui-action-bar-status]').getByRole('status')
+  await expect(saveStatus).toContainText('Signal K did not confirm the saved configuration.')
+  await expect(save).toBeEnabled()
 })

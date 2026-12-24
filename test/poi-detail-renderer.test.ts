@@ -339,6 +339,20 @@ test('hasDockage is true for a dockage section that carries only isFree', () => 
   assert.match(renderDescription(freeOnly), /Free docks/)
 })
 
+test('hasMooring is true for a mooring section that carries only isFree', () => {
+  const freeOnly = bareMarina()
+  freeOnly.mooring = { isFree: true }
+  assert.equal(hasMooring(freeOnly), true)
+  assert.match(renderDescription(freeOnly), /Free moorings/)
+})
+
+test('hasContact is false when contact carries only a scheme-less website', () => {
+  const badLink = bareMarina()
+  badLink.contact = { website: 'www.example.com' }
+  assert.equal(hasContact(badLink), false)
+  assert.doesNotMatch(renderDescription(badLink), /Contact/)
+})
+
 test('isStaleHazard flags an old Hazard, but not a recent one or a non-Hazard', () => {
   // A Hazard last confirmed over two years before `now` is stale.
   assert.equal(isStaleHazard(hazard(FOUR_YEARS_AGO), NOW), true)

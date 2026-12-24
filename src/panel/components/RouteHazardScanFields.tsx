@@ -7,7 +7,10 @@
 import type * as React from 'react'
 import { Checkbox, FieldGroup } from 'signalk-nearlcrews-ui'
 import LengthField from './LengthField.js'
-import { MIN_ROUTE_CORRIDOR_WIDTH_METERS } from '../../shared/route-corridor.js'
+import {
+  MAX_ROUTE_CORRIDOR_WIDTH_METERS,
+  MIN_ROUTE_CORRIDOR_WIDTH_METERS
+} from '../../shared/route-corridor.js'
 
 interface Props {
   enabled: boolean
@@ -37,6 +40,7 @@ export default function RouteHazardScanFields ({
         valueMeters={corridorWidthMeters}
         onChangeMeters={onChangeWidth}
         minMeters={MIN_ROUTE_CORRIDOR_WIDTH_METERS}
+        maxMeters={MAX_ROUTE_CORRIDOR_WIDTH_METERS}
         integer
         disabled={!enabled}
         dense

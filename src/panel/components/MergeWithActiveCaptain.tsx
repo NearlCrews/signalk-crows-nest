@@ -15,6 +15,7 @@ import type * as React from 'react'
 import { Checkbox, FieldGroup } from 'signalk-nearlcrews-ui'
 import {
   DEFAULT_DEDUPE_RADIUS_METERS,
+  MAX_DEDUPE_RADIUS_METERS,
   MIN_DEDUPE_RADIUS_METERS
 } from '../../shared/dedupe-radius.js'
 import LengthField from './LengthField.js'
@@ -61,6 +62,7 @@ export default function MergeWithActiveCaptain ({
         valueMeters={radiusMeters ?? DEFAULT_DEDUPE_RADIUS_METERS}
         onChangeMeters={onChangeRadius}
         minMeters={MIN_DEDUPE_RADIUS_METERS}
+        maxMeters={MAX_DEDUPE_RADIUS_METERS}
         integer
         disabled={!enabled}
         dense

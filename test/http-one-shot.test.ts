@@ -242,3 +242,66 @@ test('request errors name the endpoint without its query string', async () => {
     await server.close()
   }
 })
+
+test('requestText follows relative and absolute HTTP redirects', async () => {
+  const server = await startStubServer((req, res) => {
+    if (req.url === '/start') {
+      res.writeHead(301, { Location: '/hop-2' })
+      res.end()
+      return
+    }
+    if (req.url === '/hop-2') {
+      res.writeHead(302, { Location: `${server.url}/final` })
+      res.end()
+      return
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ ok: true }))
+  })
+  try {
+    const response = await requestText(`${server.url}/start`, {}, 1000, 'redirect')
+    assert.equal(response.status, 200)
+    assert.deepEqual(JSON.parse(response.body), { ok: true })
+  } finally {
+    await server.close()
+  }
+})
+
+test('requestText stops following redirects once the hop bound is exceeded', async () => {
+  const server = await startStubServer((_req, res) => {
+    res.writeHead(302, { Location: '/loop' })
+    res.end()
+  })
+  try {
+    await assert.rejects(
+      () => requestText(`${server.url}/loop`, {}, 1000, 'redirect-loop'),
+      /exceeded 5 redirects/
+    )
+  } finally {
+    await server.close()
+  }
+})
+
+test('requestText rejects redirects with a missing Location header or unsupported scheme', async () => {
+  const server = await startStubServer((req, res) => {
+    if (req.url === '/no-location') {
+      res.writeHead(302)
+      res.end()
+      return
+    }
+    res.writeHead(302, { Location: 'file:///etc/passwd' })
+    res.end()
+  })
+  try {
+    await assert.rejects(
+      () => requestText(`${server.url}/no-location`, {}, 1000, 'missing-loc'),
+      /missing Location header/
+    )
+    await assert.rejects(
+      () => requestText(`${server.url}/bad-scheme`, {}, 1000, 'bad-scheme'),
+      /unsupported protocol "file:"/
+    )
+  } finally {
+    await server.close()
+  }
+})

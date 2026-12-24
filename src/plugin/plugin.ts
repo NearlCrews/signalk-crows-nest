@@ -71,7 +71,10 @@ export function createPlugin (
   app: ServerAPI,
   inputs: InputRegistry,
   outputs: OutputRegistry
-): Plugin {
+): Omit<Plugin, 'start' | 'stop'> & {
+  start: (rawConfig: object, restartPlugin: (newConfiguration: object) => void) => void
+  stop: () => void
+} {
   let runtime: Runtime | undefined
   // Replaced on every start with a recorder built for that run's enabled
   // sources; an empty recorder stands in before the first start.
@@ -182,15 +185,20 @@ export function createPlugin (
       // The server shares one plugin-status slot, last writer wins. A
       // start-time failure below (dead monitor or failed output) latches a
       // plugin error that must stay visible until the next start, so the
-      // outputs get a guarded app whose healthy-status writes are suppressed
-      // while the latch is set; everything else, errors included, delegates
-      // to the real app through the prototype chain.
-      let startErrorLatched = false
+      // outputs get a guarded app whose healthy status writes are suppressed
+      // while the latch is set, and whose subsequent error writes retain the
+      // latched start error ahead of the transient error.
+      let latchedStartError: string | undefined
       const guardedApp: ServerAPI = Object.assign(Object.create(app), {
         setPluginStatus: (message: string): void => {
-          if (!startErrorLatched) {
+          if (latchedStartError === undefined) {
             app.setPluginStatus(message)
           }
+        },
+        setPluginError: (message: string): void => {
+          app.setPluginError(
+            latchedStartError === undefined ? message : `${latchedStartError}; ${message}`
+          )
         }
       })
 
@@ -247,10 +255,9 @@ export function createPlugin (
         // A monitor-startup failure is not a data-source outage, so it is
         // surfaced as a plugin error rather than recorded against a source
         // row in the per-source status snapshot.
-        startErrorLatched = true
-        app.setPluginError(
+        latchedStartError =
           'Position monitor failed to start; proximity and route-hazard alarms are not running'
-        )
+        app.setPluginError(latchedStartError)
       }
 
       // Treat a failed output start the same way as a monitor failure: surface
@@ -258,10 +265,9 @@ export function createPlugin (
       // enabled output is dead. A monitor failure takes precedence; its error
       // message is the more specific one.
       if (!monitorFailed && failedOutputIds.length > 0) {
-        startErrorLatched = true
-        app.setPluginError(
+        latchedStartError =
           `Outputs failed to start: ${failedOutputIds.join(', ')} (see server log for details)`
-        )
+        app.setPluginError(latchedStartError)
       } else if (!monitorFailed) {
         // Only report a healthy status when nothing failed.
         app.setPluginStatus(

@@ -31,14 +31,15 @@ npm run build:panel   # Bundle the React panel to public/ with webpack and write
 npm run build:icons   # Copy the Signal K admin-UI icon set into public/assets/icons/
 npm run watch:panel   # Rebuild the panel on every change while iterating on it
 npm test              # Run the test suite under test/
-npm run typecheck     # Type-check the plugin, panel, and tests (no emit)
-npm run typecheck:ts6 # The same three projects under the TypeScript 6 API the lint chain uses
+npm run typecheck     # Type-check the plugin, panel, tests, and browser suite (no emit)
+npm run typecheck:ts6 # The same four projects under the TypeScript 6 API the lint chain uses
 npm run lint          # Lint with ESLint 10 and neostandard
 npm run lint:fix      # Lint and auto-fix
 npm run format        # Format source, documentation, and configuration files
 npm run format:check  # Check formatting without writing files
 npm run test:coverage # Run unit tests with coverage reporting
 npm run test:browser  # Build and test the panel in Chromium
+npm run test:upstreams # Build the plugin and probe all eight live upstream sources
 npm run deadcode      # Report unused files, exports, and dependencies
 npm run check:panel   # Check the built panel against the shared UI consumer contract, then render it as the Admin host does
 npm run package:check # Validate package metadata and packed contents
@@ -191,7 +192,8 @@ src/                      # TypeScript source
 │                         #   (the filter/clamp plus shared bounds and config-schema
 │                         #   builders every opting-in source uses), html-escape.ts
 │                         #   (escapeHtml and labeledParagraph for the detail renderers),
-│                         #   relative-time-format.ts (shared relative-time stepping),
+│                         #   relative-time-format.ts (ActiveCaptain relative-time
+│                         #   stepping), errors.ts (ENOENT not-found error helper),
 │                         #   namespaced-id.ts (splitOnFirstSeparator plus the
 │                         #   underscore wrapper), longitude.ts (inclusive wrapped-
 │                         #   longitude checks), notification-path.ts,
@@ -217,14 +219,14 @@ src/                      # TypeScript source
     ├── config-reducer.ts  # Pure reducer over the plugin config (testable)
     ├── normalize-config.ts# Normalizes the raw config object
     ├── active-captain-poi-types.ts  # ActiveCaptain POI-type metadata and summary
-    ├── checkbox-group-value.ts  # Per-flag config to shared CheckboxGroup value glue
     ├── unit-system.ts     # The display-units resolver keyed off the server unit preset
     ├── select-all-state.ts# Pure tri-state select-all derivation
     ├── source-status-pill.ts  # Pure per-source pill variant, label, and detail wording
     ├── endpoint-validation.ts # The usable-Overpass-endpoint checks
     ├── request-timeout.ts  # The panel-wide per-request timeout
     ├── source-names.ts     # The display name per source
-    ├── hooks/             # use-config, use-status, use-unit-system
+    ├── hooks/             # use-config, use-status, use-unit-system,
+                           #   field-validity-context, use-save-verification
     └── components/        # StatusBar, DataSourcesSection (per-source
                            #   accordion shell), DataSourceCard (one collapsible card),
                            #   ActiveCaptainSource, OpenSeaMapSource, UscgLightListSource,
@@ -261,9 +263,10 @@ per module, named for the module it covers (for example,
 `test/active-captain-client.test.ts` covers the HTTP client and
 `test/position-monitor.test.ts` covers the per-tick scan).
 
-`npm run typecheck` runs three `tsc` passes with no emit: the plugin runtime
+`npm run typecheck` runs four `tsc` passes with no emit: the plugin runtime
 (`tsconfig.json`, which excludes `test/` and `src/panel/`), the React panel
-(`tsconfig.panel.json`), and the test suite (`tsconfig.test.json`).
+(`tsconfig.panel.json`), the test suite (`tsconfig.test.json`), and the browser
+suite with its fixture (`tsconfig.browser.json`).
 
 Enable the git hooks once per clone with `npm run hooks`. The pre-commit hook
 runs `npm run verify:commit`: code, documentation, spelling, formatting,

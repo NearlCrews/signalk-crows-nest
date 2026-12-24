@@ -75,7 +75,7 @@ export const noaaCoopsInput: InputModule = {
     const { app, config, status, dataDir, getCurrentPosition } = context
     const client = createCoopsClient()
     const store = createCoopsStore(dataDir)
-    loadStoreInBackground(store, app, 'NOAA CO-OPS')
+    const ready = loadStoreInBackground(store, app, 'NOAA CO-OPS')
     const source: NoaaCoopsSource = createNoaaCoopsSource({
       client,
       store,
@@ -87,6 +87,6 @@ export const noaaCoopsInput: InputModule = {
     // The scheduler owns the in-flight guard: a refresh pass that outruns the
     // configured window never lets the next tick start a concurrent refreshAll
     // that would race on store.upsertType.
-    return startRefreshScheduler({ source, app, name: 'NOAA CO-OPS', intervalMs })
+    return startRefreshScheduler({ source, app, name: 'NOAA CO-OPS', intervalMs, ready })
   }
 }

@@ -99,3 +99,21 @@ test('falls through a present-but-unparseable tag to the next parseable one', ()
   // When every present tag is unparseable, the clearance is unknown.
   assert.equal(parseOsmClearanceMeters({ maxheight: 'default', clearance: 'none' }), undefined)
 })
+
+test('parses seamark:bridge:clearance_height_closed for movable bridges and takes the smaller height when both exist', () => {
+  assert.equal(parseOsmClearanceMeters({
+    'seamark:type': 'bridge',
+    'seamark:bridge:category': 'opening',
+    'seamark:bridge:clearance_height_closed': '4.2'
+  }), 4.2)
+  // When both fixed and closed clearances are tagged, the smaller (more
+  // conservative) clearance wins for mast safety.
+  assert.equal(parseOsmClearanceMeters({
+    'seamark:bridge:clearance_height': '12',
+    'seamark:bridge:clearance_height_closed': '3.8'
+  }), 3.8)
+  assert.equal(parseOsmClearanceMeters({
+    'seamark:bridge:clearance_height': '3.5',
+    'seamark:bridge:clearance_height_closed': '4.5'
+  }), 3.5)
+})

@@ -10,6 +10,7 @@
 
 import { getListProvenance, type InputContext, type InputModule, type PoiSource } from './poi-source.js'
 import { dedupeAgainstBase } from './dedupe-pois.js'
+import { createNotFoundError } from '../shared/errors.js'
 import { ACTIVE_CAPTAIN_SOURCE_ID } from '../shared/source-ids.js'
 import { splitOnFirstSeparator } from '../shared/namespaced-id.js'
 import { MS_PER_SECOND } from '../shared/time.js'
@@ -157,29 +158,32 @@ export function createInputRegistry (
                   })
                 ])
                 if (outcome.kind === 'timeout') {
-                  // Late-settlement observer, attached only on the timeout
-                  // branch. A fresh result landing after the race still
-                  // proves upstream reachability and IS consumable (the
-                  // bbox-debounce cache serves it to the next poll, and with
-                  // the cache off the in-flight collapse lets the next poll
-                  // join it), so it records the list fetch that the timeout
-                  // outcome could not; without this the row stayed on the
-                  // transient skip for a whole debounce window while the
-                  // source's markers were on the chart. A late rejection is
-                  // debug-only. Optional-chained so a stub test context
-                  // without `app.debug` does not throw.
-                  fetchPromise.then(
-                    (pois) => {
-                      if (getListProvenance(pois) === 'fresh') {
-                        context.status.recordListFetch(sourceIds[i], pois.length)
+                  const timedOutSourceId = sourceIds[i]
+                  if (timedOutSourceId !== undefined) {
+                    // Late-settlement observer, attached only on the timeout
+                    // branch. A fresh result landing after the race still
+                    // proves upstream reachability and IS consumable (the
+                    // bbox-debounce cache serves it to the next poll, and with
+                    // the cache off the in-flight collapse lets the next poll
+                    // join it), so it records the list fetch that the timeout
+                    // outcome could not; without this the row stayed on the
+                    // transient skip for a whole debounce window while the
+                    // source's markers were on the chart. A late rejection is
+                    // debug-only. Optional-chained so a stub test context
+                    // without `app.debug` does not throw.
+                    fetchPromise.then(
+                      (pois) => {
+                        if (getListProvenance(pois) === 'fresh') {
+                          context.status.recordListFetch(timedOutSourceId, pois.length)
+                        }
+                      },
+                      (error) => {
+                        context.app.debug?.(
+                          `Source "${timedOutSourceId}" list rejected after timeout was already returned: ${String(error)}`
+                        )
                       }
-                    },
-                    (error) => {
-                      context.app.debug?.(
-                        `Source "${sourceIds[i]}" list rejected after timeout was already returned: ${String(error)}`
-                      )
-                    }
-                  )
+                    )
+                  }
                 }
                 return outcome
               } finally {
@@ -202,6 +206,7 @@ export function createInputRegistry (
           // recorded as skipped.
           for (const [index, result] of results.entries()) {
             const sourceId = sourceIds[index]
+            if (sourceId === undefined) continue
             if (result.status === 'fulfilled') {
               if (result.value.kind === 'timeout') {
                 anyTimeout = true
@@ -258,14 +263,14 @@ export function createInputRegistry (
           // Split on the FIRST hyphen only: a raw id (an OSM id such as
           // `node_987654`) can itself contain hyphens or underscores. The
           // shared splitter returns null for a leading or absent hyphen, which
-          // throws the same "No source" error as an unknown prefix below.
+          // throws the same ENOENT "No source" error as an unknown prefix below.
           const split = splitOnFirstSeparator(id, '-')
           if (split === null) {
-            throw new Error(`No source for resource id "${id}"`)
+            throw createNotFoundError(`No source for resource id "${id}"`)
           }
           const source = sources.get(split.prefix)
           if (source === undefined) {
-            throw new Error(`No source for resource id "${id}"`)
+            throw createNotFoundError(`No source for resource id "${id}"`)
           }
           return await source.getDetails(split.remainder)
         },

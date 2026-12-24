@@ -35,7 +35,7 @@ try {
   await page.clock.setFixedTime(new Date('2026-08-12T16:00:00.000Z'))
   await page.goto('http://127.0.0.1:4177/?screenshot', { waitUntil: 'networkidle' })
   await page.locator('body[data-fixture-ready="true"]').waitFor()
-  await page.getByRole('radio', { name: 'Light' }).click()
+  await page.locator('[data-snui-theme-choice="light"]').click()
   // The theme choice sits at the foot of the panel, so the click scrolls there.
   await page.evaluate(() => {
     document.activeElement?.blur()

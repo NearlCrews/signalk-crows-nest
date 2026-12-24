@@ -31,15 +31,17 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { bboxContainsPoint } from '../../geo/position-utilities.js'
 import { atomicWriteJson } from '../../shared/atomic-write-json.js'
+import { isValidLatitude, isValidLongitude } from '../../shared/numbers.js'
 import type {
   Bbox,
   Position
 } from '../../shared/types.js'
-import type {
-  DistrictHeaders,
-  DistrictMeta,
-  LightListIndex,
-  LightListRecord
+import {
+  lightListRecordId,
+  type DistrictHeaders,
+  type DistrictMeta,
+  type LightListIndex,
+  type LightListRecord
 } from './light-list-types.js'
 
 /** Name of the small per-district metadata file. */
@@ -199,11 +201,11 @@ export function createLightListStore (dataDir: string): LightListStore {
   const tiles = new Map<number, LightListRecord[]>()
   // Per-record tile bookkeeping so a record can be removed from its tile in
   // O(1) on re-upsert, without scanning every tile to find it.
-  const recordTile = new Map<number, number>()
+  const recordTile = new Map<string, number>()
   // The page that supplied each record. NAVCEN moves aids between pages as the
   // list changes, so a page may drop only the records it still owns: the page
   // before it can already have supplied the newer copy.
-  const recordPage = new Map<number, string>()
+  const recordPage = new Map<string, string>()
   // Pages whose in-memory record set has changed since the last flush. The
   // next flush rewrites just these; an untouched district 304-Not-Modified'd
   // by NAVCEN never produces a write.
@@ -220,14 +222,15 @@ export function createLightListStore (dataDir: string): LightListStore {
   let closed = false
 
   function addRecordToIndex (record: LightListRecord, page: string): void {
-    // Idempotent: if this LLNR already lives in the tile index (from a
-    // previous page upsert with the same LLNR, or from a load racing an
+    const id = lightListRecordId(record)
+    // Idempotent: if this record id already lives in the tile index (from a
+    // previous page upsert with the same volume+LLNR, or from a load racing an
     // in-flight refresh), remove its prior entry first so the bucket does
     // not accumulate orphan duplicates that survive future removals.
-    if (recordTile.has(record.llnr)) {
-      removeRecordFromIndex(record.llnr)
+    if (recordTile.has(id)) {
+      removeRecordFromIndex(id)
     }
-    index.records[String(record.llnr)] = record
+    index.records[id] = record
     const key = tileKey(record.position)
     let bucket = tiles.get(key)
     if (bucket === undefined) {
@@ -235,28 +238,27 @@ export function createLightListStore (dataDir: string): LightListStore {
       tiles.set(key, bucket)
     }
     bucket.push(record)
-    recordTile.set(record.llnr, key)
-    recordPage.set(record.llnr, page)
+    recordTile.set(id, key)
+    recordPage.set(id, page)
   }
 
-  function removeRecordFromIndex (llnr: number): void {
-    const idStr = String(llnr)
-    delete index.records[idStr]
-    recordPage.delete(llnr)
-    const key = recordTile.get(llnr)
+  function removeRecordFromIndex (id: string): void {
+    delete index.records[id]
+    recordPage.delete(id)
+    const key = recordTile.get(id)
     if (key === undefined) return
-    recordTile.delete(llnr)
+    recordTile.delete(id)
     const bucket = tiles.get(key)
     if (bucket === undefined) return
-    const idx = bucket.findIndex((record) => record.llnr === llnr)
+    const idx = bucket.findIndex((record) => lightListRecordId(record) === id)
     if (idx >= 0) bucket.splice(idx, 1)
     if (bucket.length === 0) tiles.delete(key)
   }
 
   /** Remove the records one page supplied, except those another page now owns. */
-  function removePageRecords (page: string, llnrs: readonly number[]): void {
-    for (const llnr of llnrs) {
-      if (recordPage.get(llnr) === page) removeRecordFromIndex(llnr)
+  function removePageRecords (page: string, ids: readonly string[]): void {
+    for (const id of ids) {
+      if (recordPage.get(id) === page) removeRecordFromIndex(id)
     }
   }
 
@@ -274,6 +276,8 @@ export function createLightListStore (dataDir: string): LightListStore {
         return typeof value === 'object' && value !== null &&
           typeof record.llnr === 'number' &&
           typeof record.position === 'object' && record.position !== null &&
+          isValidLatitude(record.position.latitude) &&
+          isValidLongitude(record.position.longitude) &&
           typeof record.name === 'string' &&
           typeof record.district === 'string' &&
           typeof record.volume === 'number' &&
@@ -292,6 +296,7 @@ export function createLightListStore (dataDir: string): LightListStore {
       index = emptyIndex()
       tiles.clear()
       recordTile.clear()
+      recordPage.clear()
       dirtyPages.clear()
       removedPages.clear()
       metadataDirty = false
@@ -316,14 +321,17 @@ export function createLightListStore (dataDir: string): LightListStore {
         // next refresh.
         return index
       }
-      index.districts = metadata.districts
+      for (const [key, meta] of Object.entries(metadata.districts)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+        index.districts[key] = meta
+      }
       // Sweep page files no metadata key references: a crash between a page
       // write and the metadata write orphans the page file, and
       // pruneDistricts (which walks metadata keys) can never reach it. Never
       // read (this load also walks metadata keys), so disk residue only;
       // best-effort deletion, one readdir per cold start.
       try {
-        const known = new Set(Object.keys(metadata.districts).map((key) => `${key}.json`))
+        const known = new Set(Object.keys(index.districts).map((key) => `${key}.json`))
         await Promise.all((await readdir(pagesDir)).map(async (file) => {
           if (file.endsWith('.json') && !known.has(file)) {
             await rm(join(pagesDir, file), { force: true })
@@ -334,32 +342,35 @@ export function createLightListStore (dataDir: string): LightListStore {
       }
       // Read each page file in parallel, then hydrate the in-memory records
       // and the spatial tile index from the union.
-      const keys = Object.keys(metadata.districts)
+      const keys = Object.keys(index.districts)
       const pageRecords = await Promise.all(keys.map(readPageFile))
       keys.forEach((key, i) => {
-        const records = pageRecords[i]
+        const records = pageRecords[i] ?? []
         for (const record of records) {
           addRecordToIndex(record, key)
         }
         // If the page file differs from its metadata (missing file, parse
-        // failure, partial decode, or shutdown after a page rename but before
-        // the metadata rename), reconcile the metadata to the page and clear
-        // its validators. Comparing both the count and LLNR sequence catches a
-        // same-size replacement: count alone would retain the old LLNR list,
-        // and the next upsert would fail to remove the replacement records.
-        // Clearing If-Modified-Since and ETag forces a 200 response on the next
-        // refresh. Mark metadataDirty so the repair is persisted.
+        // failure, partial decode, legacy llnrs-only metadata, or shutdown
+        // after a page rename but before the metadata rename), reconcile the
+        // metadata to the page and clear its validators. Comparing both the
+        // count and record-id sequence catches a same-size replacement: count
+        // alone would retain the old id list, and the next upsert would fail
+        // to remove the replacement records. Clearing If-Modified-Since and
+        // ETag forces a 200 response on the next refresh. Mark metadataDirty
+        // so the repair is persisted.
         const meta = index.districts[key]
-        const pageLlnrs = records.map(record => record.llnr)
+        const pageIds = records.map(lightListRecordId)
+        const storedIds = meta?.ids
         const metadataMatches = meta !== undefined &&
+          Array.isArray(storedIds) &&
           records.length === meta.recordCount &&
-          pageLlnrs.length === (meta.llnrs?.length ?? 0) &&
-          pageLlnrs.every((llnr, i) => llnr === meta.llnrs?.[i])
+          pageIds.length === storedIds.length &&
+          pageIds.every((id, j) => id === storedIds[j])
         if (meta !== undefined && !metadataMatches) {
           index.districts[key] = {
             recordCount: records.length,
             fetchedAt: meta.fetchedAt,
-            llnrs: pageLlnrs
+            ids: pageIds
           }
           metadataDirty = true
         }
@@ -371,20 +382,20 @@ export function createLightListStore (dataDir: string): LightListStore {
       const key = districtKey(district, page)
       const previous = index.districts[key]
       if (previous !== undefined) {
-        // Tolerate a district meta missing `llnrs` (a corrupt or truncated
+        // Tolerate a district meta missing `ids` (a corrupt or truncated
         // index): an unguarded for...of threw per page and wedged the source.
         // The upsert below rewrites a clean meta, so the store self-heals.
-        removePageRecords(key, previous.llnrs ?? [])
+        removePageRecords(key, previous.ids ?? [])
       }
-      const llnrs: number[] = []
+      const ids: string[] = []
       for (const record of records) {
         addRecordToIndex(record, key)
-        llnrs.push(record.llnr)
+        ids.push(lightListRecordId(record))
       }
       const meta: DistrictMeta = {
         recordCount: records.length,
         fetchedAt: new Date().toISOString(),
-        llnrs
+        ids
       }
       if (headers.lastModified !== undefined) {
         meta.lastModified = headers.lastModified
@@ -402,7 +413,7 @@ export function createLightListStore (dataDir: string): LightListStore {
     pruneDistricts (validKeys) {
       for (const key of Object.keys(index.districts)) {
         if (validKeys.has(key)) continue
-        removePageRecords(key, index.districts[key]?.llnrs ?? [])
+        removePageRecords(key, index.districts[key]?.ids ?? [])
         delete index.districts[key]
         index.generated = new Date().toISOString()
         dirtyPages.delete(key)
@@ -421,14 +432,16 @@ export function createLightListStore (dataDir: string): LightListStore {
       // Write every dirty page in parallel: each is its own atomic
       // temp-rename, so a failure on one does not corrupt the others. The
       // record set per page is reconstituted by following the persisted
-      // llnrs list back into the in-memory records map, which is O(L)
+      // ids list back into the in-memory records map, which is O(L)
       // per page rather than O(N) (the alternative full-scan filter).
       const pageWrites = [...dirtyPages].map(async (key) => {
-        const llnrs = index.districts[key]?.llnrs ?? []
+        const ids = index.districts[key]?.ids ?? []
         const records: LightListRecord[] = []
-        for (const llnr of llnrs) {
-          const record = index.records[String(llnr)]
-          if (record !== undefined) records.push(record)
+        for (const id of ids) {
+          if (Object.hasOwn(index.records, id)) {
+            const record = index.records[id]
+            if (record !== undefined) records.push(record)
+          }
         }
         return await atomicWriteJson(join(pagesDir, `${key}.json`), records, {
           shouldCommit: () => !closed

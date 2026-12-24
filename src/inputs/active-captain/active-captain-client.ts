@@ -14,8 +14,9 @@
  */
 
 import { assertResponseOk, createHttpClient, type RateLimitOptions, type Sleep } from '../http-client.js'
+import { createNotFoundError } from '../../shared/errors.js'
 import { PLUGIN_USER_AGENT } from '../../shared/plugin-id.js'
-import { isValidLatitude, isValidLongitude } from '../../shared/numbers.js'
+import { isValidLatitude, isValidLongitude, toPositiveSafeInteger } from '../../shared/numbers.js'
 import type { Bbox, PoiSummary, Logger } from '../../shared/types.js'
 import type { PoiDetails, PoiListResponse } from './active-captain-types.js'
 
@@ -105,7 +106,7 @@ export function createActiveCaptainClient (
     defaults: DEFAULTS
   }, options, sleep)
 
-  async function listPointsOfInterest (bbox: Bbox, poiTypes: string): Promise<ClientPoiSummary[]> {
+  async function listSingleBbox (bbox: Bbox, poiTypes: string): Promise<ClientPoiSummary[]> {
     const url = `${BASE_URL}/community/api/v1/points-of-interest/bbox`
     try {
       const response = await http.fetch(url, {
@@ -188,8 +189,32 @@ export function createActiveCaptainClient (
     }
   }
 
+  async function listPointsOfInterest (bbox: Bbox, poiTypes: string): Promise<ClientPoiSummary[]> {
+    if (bbox.west <= bbox.east) {
+      return await listSingleBbox(bbox, poiTypes)
+    }
+    // Split an antimeridian-crossing box into two standard envelopes and
+    // deduplicate by id, matching the ArcGIS clients.
+    const [westHalf, eastHalf] = await Promise.all([
+      listSingleBbox({ ...bbox, east: 180 }, poiTypes),
+      listSingleBbox({ ...bbox, west: -180 }, poiTypes)
+    ])
+    const merged: ClientPoiSummary[] = []
+    const seen = new Set<string>()
+    for (const poi of [...westHalf, ...eastHalf]) {
+      if (seen.has(poi.id)) continue
+      seen.add(poi.id)
+      merged.push(poi)
+    }
+    return merged
+  }
+
   async function pointOfInterestDetails (id: string): Promise<PoiDetails> {
-    const url = `${BASE_URL}/community/api/v1/points-of-interest/${id}/summary`
+    const numericId = toPositiveSafeInteger(id)
+    if (numericId === null) {
+      throw createNotFoundError(`Invalid ActiveCaptain point of interest id "${id}"`)
+    }
+    const url = `${BASE_URL}/community/api/v1/points-of-interest/${numericId}/summary`
     try {
       const response = await http.fetch(url, {
         method: 'GET',

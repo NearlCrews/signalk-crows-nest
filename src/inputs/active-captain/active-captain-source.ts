@@ -29,6 +29,8 @@ import { filterByRating } from './rating-filter.js'
 import { withListProvenance, type PoiSource } from '../poi-source.js'
 import { createBboxDebounceCache } from '../../shared/bbox-debounce.js'
 import { MAX_BBOX_CACHE_ENTRIES } from '../../shared/cache.js'
+import { createNotFoundError } from '../../shared/errors.js'
+import { toPositiveSafeInteger } from '../../shared/numbers.js'
 import type { PoiDetailView, PoiSummary, PoiType } from '../../shared/types.js'
 import type { PluginStatus } from '../../status/plugin-status.js'
 
@@ -229,7 +231,18 @@ export function createActiveCaptainSource (config: ActiveCaptainSourceConfig): P
       return withListProvenance([...filtered], read.provenance)
     },
     getDetails: async (id: string): Promise<PoiDetailView> => {
-      const entity = await cache.get(id)
+      if (toPositiveSafeInteger(id) === null) {
+        throw createNotFoundError(`Invalid ActiveCaptain point of interest id "${id}"`)
+      }
+      let entity
+      try {
+        entity = await cache.get(id)
+      } catch (error) {
+        if (error instanceof HttpError && error.status === HTTP_NOT_FOUND) {
+          throw createNotFoundError(error.message)
+        }
+        throw error
+      }
       const poi = entity.pointOfInterest
       let description: string | undefined
       try {
@@ -270,8 +283,10 @@ export function createActiveCaptainSource (config: ActiveCaptainSourceConfig): P
     close: () => {
       closed = true
       // Flush any debounced store write so a clean shutdown persists every
-      // detail loaded during the run.
+      // detail loaded during the run, then release the in-memory detail cache
+      // without touching the on-disk file.
       baseStore.flush()
+      cache.close()
       bboxCache.clear()
       client.close()
     }

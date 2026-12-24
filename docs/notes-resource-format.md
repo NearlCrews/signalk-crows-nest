@@ -11,9 +11,11 @@ schema, and exactly how to render it.
 - The plugin serves standard Signal K `notes` resources at
   `GET /signalk/v2/api/resources/notes` (list, scoped by a `bbox` query) and
   `GET /signalk/v2/api/resources/notes/{id}` (one note's detail).
-- Every note keeps the **standard** Signal K notes shape (`name`, `position`,
-  `url`, `description`, `properties`), so any generic notes client renders it
-  with no special knowledge.
+- Every note keeps the **standard** Signal K notes shape (`name`, `title`,
+  `position`, `url`, `description`, `properties`), so any generic notes client
+  renders it with no special knowledge. Both `name` and `title` carry the same
+  display label so Signal K 2.38 schema validation and chartplotters that read
+  either field stay aligned.
 - A structured client gets a **normalized, presentation-neutral** view of the
   detail under `properties.crowsNest`, carried **alongside** the HTML
   `description` (never instead of it). Read `properties.crowsNest.sections` and
@@ -40,8 +42,9 @@ The response is an object keyed by note id:
 
 ```jsonc
 {
-  "usclightlist-40100": {
+  "usclightlist-v1_40100": {
     "name": "Whipple Point Light",
+    "title": "Whipple Point Light",
     "position": { "latitude": 42.0, "longitude": -71.0 },
     "url": "<source viewer link>",
     "$source": "signalk-crows-nest",
@@ -81,6 +84,7 @@ Returns the single note with its rendered HTML `description` and the normalized
 ```jsonc
 {
   "name": "Whipple Point Light",
+  "title": "Whipple Point Light",
   "position": { "latitude": 42.0, "longitude": -71.0 },
   "url": "<source viewer link>",
   "$source": "signalk-crows-nest",

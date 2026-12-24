@@ -162,6 +162,54 @@ function buildFamilyLine (family: FamilyTags | null): string | null {
 }
 
 /**
+ * The curated bridge clearance tags, read once for both the HTML clearance
+ * line and the structured bridge items so a bridge that triggers a mast-height
+ * alarm shows its vertical clearance in the popup.
+ */
+export interface BridgeClearanceTags {
+  fixed: string | undefined
+  closed: string | undefined
+  open: string | undefined
+  fallback: string | undefined
+}
+
+/** Read bridge clearance tags off an element. */
+export function readBridgeClearanceTags (
+  tags: Readonly<Record<string, string>>
+): BridgeClearanceTags {
+  const fixed = tagValue(tags, 'seamark:bridge:clearance_height')
+  const closed = tagValue(tags, 'seamark:bridge:clearance_height_closed')
+  const open = tagValue(tags, 'seamark:bridge:clearance_height_open')
+  const fallback = fixed === undefined && closed === undefined
+    ? (tagValue(tags, 'maxheight') ?? tagValue(tags, 'maxheight:physical') ?? tagValue(tags, 'clearance'))
+    : undefined
+  return { fixed, closed, open, fallback }
+}
+
+/** Format a raw OSM clearance tag for display, appending `m` to bare numbers. */
+function formatClearanceDisplay (raw: string): string {
+  return /^\d+(?:\.\d+)?$/.test(raw) ? `${raw} m` : raw
+}
+
+/** Compose a single descriptive line for bridge clearances, or null when absent. */
+function buildBridgeClearanceLine (clearance: BridgeClearanceTags): string | null {
+  const parts: string[] = []
+  if (clearance.fixed !== undefined) {
+    parts.push(`${formatClearanceDisplay(clearance.fixed)} vertical`)
+  }
+  if (clearance.closed !== undefined) {
+    parts.push(`${formatClearanceDisplay(clearance.closed)} closed`)
+  }
+  if (clearance.open !== undefined) {
+    parts.push(`${formatClearanceDisplay(clearance.open)} open`)
+  }
+  if (parts.length === 0 && clearance.fallback !== undefined) {
+    parts.push(formatClearanceDisplay(clearance.fallback))
+  }
+  return parts.length > 0 ? parts.join(', ') : null
+}
+
+/**
  * Render a friendly HTML description for an OpenSeaMap element. Curates the
  * seamark tags that matter to a mariner; the technical OSM enums and the
  * verbose family-keyed tags are folded into one or two short sentences.
@@ -179,6 +227,11 @@ export function renderOpenSeaMapDetail (
   const familyLine = buildFamilyLine(family)
   if (familyLine !== null) {
     blocks.push(`<p>${escapeHtml(familyLine)}.</p>`)
+  }
+
+  const clearanceLine = buildBridgeClearanceLine(readBridgeClearanceTags(tags))
+  if (clearanceLine !== null) {
+    blocks.push(labeledParagraph('Clearance', clearanceLine))
   }
 
   const lightLine = buildLightLine(light)

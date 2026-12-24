@@ -249,6 +249,33 @@ test('a listed port survives a restart and renders offline from the on-disk stor
   })
 })
 
+test('a cold restart within the refresh window serves hydrated ports locally without re-downloading', async () => {
+  await withTempDir('wpi-source-', async (dir) => {
+    const online: FakeClient = { fetchAllPorts: async () => [brooklyn] }
+    const first = createWpiSource({
+      client: online as never, refreshHours: 24, status: createStubStatus().status as never, dataDir: dir
+    })
+    await first.listPointsOfInterest(NY_BBOX, '')
+    first.close()
+
+    let fetches = 0
+    const counted: FakeClient = {
+      fetchAllPorts: async () => {
+        fetches++
+        return [brooklyn]
+      }
+    }
+    const second = createWpiSource({
+      client: counted as never, refreshHours: 24, status: createStubStatus().status as never, dataDir: dir
+    })
+    const list = await second.listPointsOfInterest(NY_BBOX, '')
+    assert.equal(list.length, 1)
+    assert.equal(list[0].id, '7630')
+    assert.equal(fetches, 0, 'no full dataset download occurs while the hydrated cache is still fresh')
+    second.close()
+  })
+})
+
 test('an offline list falls back to hydrated ports within the bbox and records a stale serve', async () => {
   await withTempDir('wpi-source-', async (dir) => {
     const online: FakeClient = { fetchAllPorts: async () => [brooklyn] }
@@ -261,7 +288,11 @@ test('an offline list falls back to hydrated ports within the bbox and records a
     const offline: FakeClient = { fetchAllPorts: async () => { throw new Error('offline') } }
     const { events, status } = createStubStatus()
     const second = createWpiSource({
-      client: offline as never, refreshHours: 24, status: status as never, dataDir: dir
+      client: offline as never,
+      refreshHours: 24,
+      status: status as never,
+      dataDir: dir,
+      now: () => Date.now() + 25 * MS_PER_HOUR
     })
     const list = await second.listPointsOfInterest(NY_BBOX, '')
     assert.equal(list.length, 1, 'the previously fetched port reappears offline')
@@ -286,7 +317,11 @@ test('an offline list with nothing cached inside the bbox rethrows the upstream 
     const offline: FakeClient = { fetchAllPorts: async () => { throw new Error('offline') } }
     const { events, status } = createStubStatus()
     const second = createWpiSource({
-      client: offline as never, refreshHours: 24, status: status as never, dataDir: dir
+      client: offline as never,
+      refreshHours: 24,
+      status: status as never,
+      dataDir: dir,
+      now: () => Date.now() + 25 * MS_PER_HOUR
     })
     // A box far from Brooklyn: nothing hydrated to serve, so the failure propagates.
     await assert.rejects(

@@ -14,10 +14,12 @@
 
 import type { LightListClient } from './light-list-client.js'
 import type { LightListStore } from './light-list-store.js'
+import { lightListRecordId } from './light-list-types.js'
 import { LIGHT_LIST_POI_TYPE, recordSkIcon } from './light-list-mapping.js'
 import { renderLightListDetail } from './light-list-detail.js'
 import { buildLightListSections } from './light-list-sections.js'
 import { withListProvenance, type PoiSource } from '../poi-source.js'
+import { createNotFoundError } from '../../shared/errors.js'
 import type { Bbox, PoiDetailView, PoiSummary, Position } from '../../shared/types.js'
 import { shouldSkipOutsideUsWaters } from '../../shared/us-waters.js'
 import { openSeaMapMarkerUrl } from '../../shared/map-link.js'
@@ -57,7 +59,7 @@ const MAX_DISTRICT_PAGES = 100
 
 /** What requesting one page came to. */
 type PageOutcome =
-  | { status: 'published', llnrs: readonly number[], ingested: number }
+  | { status: 'published', ids: readonly string[], ingested: number }
   | { status: 'absent', message: string }
   | { status: 'failed', message: string }
 
@@ -82,9 +84,9 @@ function parseKey (key: string): [district: string, page: number] {
  * already supplied. NAVCEN's pages do not overlap, but it leaves files behind
  * when an export shrinks, and those still answer 200 with outdated aids.
  */
-function repeatsEarlierPages (llnrs: readonly number[], seen: ReadonlySet<number>): boolean {
-  const repeated = llnrs.reduce((count, llnr) => seen.has(llnr) ? count + 1 : count, 0)
-  return repeated * 2 > llnrs.length
+function repeatsEarlierPages (ids: readonly string[], seen: ReadonlySet<string>): boolean {
+  const repeated = ids.reduce((count, id) => seen.has(id) ? count + 1 : count, 0)
+  return repeated * 2 > ids.length
 }
 
 /** Dependencies for {@link createUscgLightListSource}. */
@@ -143,26 +145,29 @@ export function createUscgLightListSource (
    * hid every other source's failures.
    */
   async function refreshOnePage (
-    district: string, page: number, seen: ReadonlySet<number>, signal?: AbortSignal
+    district: string, page: number, seen: ReadonlySet<string>, signal?: AbortSignal
   ): Promise<PageOutcome> {
     const previous = store.snapshot().districts[`${district}_${page}`]
     const previousHeaders = previous !== undefined
-      ? { lastModified: previous.lastModified, etag: previous.etag }
+      ? {
+          ...(previous.lastModified !== undefined ? { lastModified: previous.lastModified } : {}),
+          ...(previous.etag !== undefined ? { etag: previous.etag } : {})
+        }
       : undefined
     try {
       const result = await client.downloadDistrict(district, page, previousHeaders, signal)
       if (result.status === 'missing') return { status: 'absent', message: 'not published' }
       if (result.status === 'error') return { status: 'failed', message: result.message }
-      const llnrs = result.status === 'ok'
-        ? result.records.map((record) => record.llnr)
-        : previous?.llnrs ?? []
-      if (repeatsEarlierPages(llnrs, seen)) {
+      const ids = result.status === 'ok'
+        ? result.records.map(lightListRecordId)
+        : previous?.ids ?? []
+      if (repeatsEarlierPages(ids, seen)) {
         return { status: 'absent', message: 'repeats earlier pages' }
       }
       if (result.status === 'ok') {
         store.upsertDistrict(district, page, result.records, result.headers)
       }
-      return { status: 'published', llnrs, ingested: result.status === 'ok' ? llnrs.length : 0 }
+      return { status: 'published', ids, ingested: result.status === 'ok' ? ids.length : 0 }
     } catch (error) {
       if (signal?.aborted === true) throw error
       return { status: 'failed', message: String(error) }
@@ -183,7 +188,7 @@ export function createUscgLightListSource (
       .filter(([storedDistrict]) => storedDistrict === district)
       .map(([, page]) => page)
     const knownPages = Math.max(expectedPages, ...storedPages)
-    const seen = new Set<number>()
+    const seen = new Set<string>()
     const failures: string[] = []
     let ingested = 0
     let absent: string[] = []
@@ -210,7 +215,7 @@ export function createUscgLightListSource (
         continue
       }
       ingested += outcome.ingested
-      for (const llnr of outcome.llnrs) seen.add(llnr)
+      for (const id of outcome.ids) seen.add(id)
     }
     return { pages: MAX_DISTRICT_PAGES, ingested, failures }
   }
@@ -264,7 +269,7 @@ export function createUscgLightListSource (
       const result: PoiSummary[] = []
       for (const record of records) {
         const summary: PoiSummary = {
-          id: String(record.llnr),
+          id: lightListRecordId(record),
           type: LIGHT_LIST_POI_TYPE,
           position: { ...record.position },
           name: record.name,
@@ -288,9 +293,10 @@ export function createUscgLightListSource (
       return withListProvenance(filterByMinimumYear(result, minimumYear), 'local')
     },
     getDetails: async (id: string): Promise<PoiDetailView> => {
-      const record = store.snapshot().records[id]
+      const records = store.snapshot().records
+      const record = Object.hasOwn(records, id) ? records[id] : undefined
       if (record === undefined) {
-        throw new Error(`No Light List record for "${id}"`)
+        throw createNotFoundError(`No Light List record for "${id}"`)
       }
       const description = renderLightListDetail(record)
       const view: PoiDetailView = {

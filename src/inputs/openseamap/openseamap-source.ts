@@ -33,7 +33,9 @@ import {
 import { createBboxDebounceCache } from '../../shared/bbox-debounce.js'
 import { MAX_BBOX_CACHE_ENTRIES } from '../../shared/cache.js'
 import { createHydratedDetailCache } from '../../shared/hydrated-detail-cache.js'
+import { createNotFoundError } from '../../shared/errors.js'
 import { splitOnFirstUnderscore } from '../../shared/namespaced-id.js'
+import { isValidLatitude, isValidLongitude } from '../../shared/numbers.js'
 import { normalizeSeamarkGroupIds } from '../../shared/seamark-groups.js'
 import { OPENSEAMAP_SOURCE_ID } from '../../shared/source-ids.js'
 import type { Bbox, PoiDetailView, PoiSummary } from '../../shared/types.js'
@@ -93,14 +95,19 @@ function isOverpassElement (value: unknown): value is OverpassElement {
   if (typeof element.type !== 'string' || !OSM_ELEMENT_TYPES.has(element.type)) {
     return false
   }
-  if (typeof element.id !== 'number' || typeof element.tags !== 'object' || element.tags === null) {
+  if (
+    typeof element.id !== 'number' ||
+    typeof element.tags !== 'object' ||
+    element.tags === null ||
+    Array.isArray(element.tags)
+  ) {
     return false
   }
   const position = element.position as { latitude?: unknown, longitude?: unknown } | null
   if (typeof position !== 'object' || position === null) {
     return false
   }
-  return typeof position.latitude === 'number' && typeof position.longitude === 'number'
+  return isValidLatitude(position.latitude) && isValidLongitude(position.longitude)
 }
 
 /**
@@ -250,7 +257,7 @@ export function createOpenSeaMapSource (config: OpenSeaMapSourceConfig): PoiSour
         () => client.getById(toOverpassTypedId(id), lifecycle.signal),
         lifecycle.signal)
       if (element === undefined) {
-        throw new Error(`No OpenSeaMap element found for "${id}"`)
+        throw createNotFoundError(`No OpenSeaMap element found for "${id}"`)
       }
       cache.set(id, element)
       persist(id, element)

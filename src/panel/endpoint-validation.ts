@@ -17,8 +17,8 @@
  * usable endpoint.
  */
 
+import { joinList } from 'signalk-nearlcrews-ui'
 import { usableEndpoint } from '../shared/overpass-endpoints.js'
-import { joinWords } from '../shared/strings.js'
 import type { PluginConfig } from '../shared/types.js'
 
 /** What a usable endpoint looks like, named once for every message below. */
@@ -69,7 +69,7 @@ export function fallbackEndpointsError (lines: readonly string[] | undefined): s
   if (positions.length === 0) return undefined
   const subject = positions.length === 1
     ? `Line ${positions[0]} is not`
-    : `Lines ${joinWords(positions.map(String))} are not`
+    : `Lines ${joinList(positions.map(String))} are not`
   return `${subject} ${ENDPOINT_RULE}.`
 }
 
@@ -87,6 +87,6 @@ export function endpointInvalidMessage (state: PluginConfig): string | undefined
     problems.push(FALLBACK_LABEL)
   }
   if (problems.length === 0) return undefined
-  const fields = joinWords(problems)
+  const fields = joinList(problems)
   return `${fields} ${problems.length === 1 ? 'needs' : 'need'} ${ENDPOINT_RULE}.`
 }

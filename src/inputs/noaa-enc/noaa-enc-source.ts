@@ -42,8 +42,15 @@ import { NOAA_ENC_SOURCE_ID } from '../../shared/source-ids.js'
 /** Human-readable attribution credit for NOAA ENC Direct data. */
 const NOAA_ENC_ATTRIBUTION = '© NOAA Office of Coast Survey (CC0)'
 
-/** Name of the JSON file the NOAA ENC detail store persists to. */
-const STORE_FILE_NAME = 'noaa-enc-cache.json'
+/**
+ * Build the band-scoped store filename. Each NOAA ENC scale band is a separate
+ * ArcGIS MapServer with independent OBJECTID sequences, so scoping the cache
+ * file by band prevents cross-band OBJECTID collisions when the operator
+ * changes `noaaEncScaleBand`.
+ */
+function storeFileNameForBand (band: ScaleBand): string {
+  return `noaa-enc-${band}-cache.json`
+}
 
 /** The hazard layer keys a summary id can carry. */
 const HAZARD_LAYER_KEYS = ['wreck', 'obstruction', 'rock'] as const
@@ -212,7 +219,7 @@ export function createNoaaEncSource (config: NoaaEncSourceConfig): PoiSource {
 
   const arcGisConfig: ArcGisSourceConfig<EncLayerKey, EncFeature> = {
     sourceId: NOAA_ENC_SOURCE_ID,
-    storeFileName: STORE_FILE_NAME,
+    storeFileName: storeFileNameForBand(band),
     sourceLabel: 'NOAA ENC',
     noLayersSkipReason: 'no ENC layers enabled',
     layerKeys: HAZARD_LAYER_KEYS,

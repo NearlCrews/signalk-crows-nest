@@ -29,6 +29,7 @@ import {
 import { createBboxDebounceCache } from '../shared/bbox-debounce.js'
 import { MAX_BBOX_CACHE_ENTRIES } from '../shared/cache.js'
 import { createHydratedDetailCache } from '../shared/hydrated-detail-cache.js'
+import { createNotFoundError } from '../shared/errors.js'
 import { splitOnFirstUnderscore } from '../shared/namespaced-id.js'
 import { toPositiveSafeInteger } from '../shared/numbers.js'
 import type { Bbox, PoiDetailView, PoiSummary, Position } from '../shared/types.js'
@@ -276,21 +277,21 @@ export function createArcGisPoiSource<L extends string, F> (
       }
       const parsed = parseSummaryId(id)
       if (parsed === undefined) {
-        throw new Error(`Malformed ${cfg.sourceLabel} id "${id}"`)
+        throw createNotFoundError(`Malformed ${cfg.sourceLabel} id "${id}"`)
       }
       if (shouldSkipOutsideUsWaters(getCurrentPosition, status, sourceId)) {
-        throw new Error(`No ${cfg.sourceLabel} feature for "${id}"`)
+        throw createNotFoundError(`No ${cfg.sourceLabel} feature for "${id}"`)
       }
       const feature = await fetchDetailRecorded(status, sourceId,
         () => cfg.fetchFeatureById(parsed.layerKey, parsed.objectId, lifecycle.signal),
         lifecycle.signal)
       if (feature === undefined) {
-        throw new Error(`No ${cfg.sourceLabel} feature for "${id}"`)
+        throw createNotFoundError(`No ${cfg.sourceLabel} feature for "${id}"`)
       }
       const cachedFeature: CachedFeature<L, F> = { layerKey: parsed.layerKey, feature }
       const view = cfg.toDetailView(cachedFeature)
       if (view === null) {
-        throw new Error(`${cfg.sourceLabel} feature "${id}" carries no usable geometry`)
+        throw createNotFoundError(`${cfg.sourceLabel} feature "${id}" carries no usable geometry`)
       }
       cache.set(id, cachedFeature)
       persist(id, cachedFeature)

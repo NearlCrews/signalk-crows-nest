@@ -21,9 +21,11 @@
  */
 
 import type * as React from 'react'
-import { memo, useMemo, type Dispatch } from 'react'
-import { Banner, CollapsibleSection, Stack } from 'signalk-nearlcrews-ui'
+import { memo, use, useMemo, type Dispatch } from 'react'
+import { Banner, CollapsibleSection, joinList, Stack } from 'signalk-nearlcrews-ui'
 import type { ConfigAction } from '../config-reducer.js'
+import { endpointInvalidMessage } from '../endpoint-validation.js'
+import { FieldValidityContext } from '../hooks/field-validity-context.js'
 import { SEAMARK_GROUP_REFS } from '../../shared/seamark-groups.js'
 import {
   ACTIVE_CAPTAIN_SOURCE_ID,
@@ -43,17 +45,16 @@ import {
   DEFAULT_USCG_LNM_DEBOUNCE_SECONDS
 } from '../../shared/bbox-debounce-bounds.js'
 import { resolveScaleBand, SCALE_BAND_LABELS } from '../../shared/scale-band.js'
-import { joinWords } from '../../shared/strings.js'
 import type { PluginConfig } from '../../shared/types.js'
 import type { SourceStatus, StatusSnapshot } from '../../status/status-types.js'
 import { activeCaptainPoiTypeSelectionLabel } from '../active-captain-poi-types.js'
 import ActiveCaptainSource from './ActiveCaptainSource.js'
 import DataSourceCard, { type SourceTriggerRefs } from './DataSourceCard.js'
 import NoaaCoopsSource from './NoaaCoopsSource.js'
-import NoaaEncSource from './NoaaEncSource.js'
-import OpenSeaMapSource from './OpenSeaMapSource.js'
+import NoaaEncSource, { NOAA_ENC_MIN_YEAR_FIELD_KEY } from './NoaaEncSource.js'
+import OpenSeaMapSource, { OPENSEAMAP_MIN_YEAR_FIELD_KEY } from './OpenSeaMapSource.js'
 import UsaceSource from './UsaceSource.js'
-import UscgLightListSource from './UscgLightListSource.js'
+import UscgLightListSource, { USCG_MIN_YEAR_FIELD_KEY } from './UscgLightListSource.js'
 import UscgLnmSource from './UscgLnmSource.js'
 import WpiSource from './WpiSource.js'
 
@@ -108,7 +109,7 @@ function noaaCoopsSummary (state: PluginConfig): string {
   const families: string[] = []
   if (state.noaaCoopsIncludeTideStations !== false) families.push('tide')
   if (state.noaaCoopsIncludeCurrentStations !== false) families.push('current')
-  const stations = families.length === 0 ? 'no stations' : `${joinWords(families)} stations`
+  const stations = families.length === 0 ? 'no stations' : `${joinList(families)} stations`
   return `${stations}, ${state.noaaCoopsRefreshHours ?? DEFAULT_REFRESH_HOURS} h refresh`
 }
 
@@ -136,7 +137,7 @@ function usaceSummary (state: PluginConfig): string {
   const layers: string[] = []
   if (state.usaceIncludeLocks !== false) layers.push('locks')
   if (state.usaceIncludeDams === true) layers.push('dams')
-  const layerList = layers.length === 0 ? 'no layers' : joinWords(layers)
+  const layerList = layers.length === 0 ? 'no layers' : joinList(layers)
   const seconds = state.usaceRefreshSeconds ?? DEFAULT_USACE_DEBOUNCE_SECONDS
   return `${layerList}, ${refreshSecondsLabel(seconds)} refresh`
 }
@@ -153,7 +154,7 @@ function noaaEncSummary (state: PluginConfig): string {
   if (state.noaaEncIncludeWrecks !== false) layers.push('wrecks')
   if (state.noaaEncIncludeObstructions !== false) layers.push('obstructions')
   if (state.noaaEncIncludeRocks === true) layers.push('rocks')
-  const layerList = layers.length === 0 ? 'no layers' : joinWords(layers)
+  const layerList = layers.length === 0 ? 'no layers' : joinList(layers)
   return appendSinceYear(`${label} band, ${layerList}`, state.noaaEncMinimumSurveyYear)
 }
 
@@ -185,6 +186,13 @@ export default memo(function DataSourcesSection (
   { state, dispatch, status, expanded, onToggleExpanded, triggerRefs, open, onOpenChange }: Props
 ): React.ReactElement {
   const statusBySource = useStatusBySource(status)
+  const validityContext = use(FieldValidityContext)
+  const invalidFields = validityContext?.validity.invalidFields
+  const openSeaMapInvalid =
+    endpointInvalidMessage(state) !== undefined ||
+    invalidFields?.has(OPENSEAMAP_MIN_YEAR_FIELD_KEY) === true
+  const uscgInvalid = invalidFields?.has(USCG_MIN_YEAR_FIELD_KEY) === true
+  const noaaEncInvalid = invalidFields?.has(NOAA_ENC_MIN_YEAR_FIELD_KEY) === true
   // Off-by-default sources the getting-started callout points at: shown only
   // while none of them is enabled, so an established install never sees it.
   const noOptionalSourceEnabled =
@@ -228,6 +236,7 @@ export default memo(function DataSourcesSection (
           triggerRefs={triggerRefs}
           onToggleEnabled={(enabled) => dispatch({ type: 'setOpenSeaMapEnabled', enabled })}
           status={statusBySource.get(OPENSEAMAP_SOURCE_ID)}
+          tone={openSeaMapInvalid ? 'danger' : undefined}
         >
           <OpenSeaMapSource state={state} dispatch={dispatch} />
         </DataSourceCard>
@@ -240,6 +249,7 @@ export default memo(function DataSourcesSection (
           triggerRefs={triggerRefs}
           onToggleEnabled={(enabled) => dispatch({ type: 'setUscgLightListEnabled', enabled })}
           status={statusBySource.get(USCG_LIGHT_LIST_SOURCE_ID)}
+          tone={uscgInvalid ? 'danger' : undefined}
         >
           <UscgLightListSource state={state} dispatch={dispatch} />
         </DataSourceCard>
@@ -252,6 +262,7 @@ export default memo(function DataSourcesSection (
           triggerRefs={triggerRefs}
           onToggleEnabled={(enabled) => dispatch({ type: 'setNoaaEncEnabled', enabled })}
           status={statusBySource.get(NOAA_ENC_SOURCE_ID)}
+          tone={noaaEncInvalid ? 'danger' : undefined}
         >
           <NoaaEncSource state={state} dispatch={dispatch} />
         </DataSourceCard>

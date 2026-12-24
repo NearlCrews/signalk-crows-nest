@@ -16,6 +16,7 @@
  * React state.
  */
 
+import type { NamedUnit } from 'signalk-nearlcrews-ui'
 import { METERS_PER_FOOT } from '../shared/length.js'
 import { roundTo } from '../shared/numbers.js'
 import { presentString } from '../shared/strings.js'
@@ -73,6 +74,13 @@ export function lengthMetersFromDisplay (display: number, system: UnitSystem): n
 /** The human-readable unit name for field labels. */
 export function lengthUnitLabel (system: UnitSystem): 'meters' | 'feet' {
   return system === 'imperial' ? 'feet' : 'meters'
+}
+
+/** Compact visible symbol paired with spoken full unit name for `NumberField`. */
+export function lengthNamedUnit (system: UnitSystem): NamedUnit {
+  return system === 'imperial'
+    ? { symbol: 'ft', name: 'feet' }
+    : { symbol: 'm', name: 'meters' }
 }
 
 /** The min and max a length input should carry, in display units. */

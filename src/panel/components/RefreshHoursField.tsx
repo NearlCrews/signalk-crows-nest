@@ -42,7 +42,7 @@ export default function RefreshHoursField ({
         </>
       }
       layout='inline'
-      unit='hours'
+      unit={{ symbol: 'h', name: 'hours' }}
       value={value}
       onValueChange={onChange}
       min={MIN_REFRESH_HOURS}

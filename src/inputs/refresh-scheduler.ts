@@ -38,10 +38,17 @@ export interface LoadableStore {
  * list call instead, so it is not one of these and does not wait out the
  * initial delay.
  */
-export function loadStoreInBackground (store: LoadableStore, app: ServerAPI, name: string): void {
-  store.load().catch((error: unknown) => {
-    app.debug(`${name} index load failed: ${String(error)}`)
-  })
+export function loadStoreInBackground (
+  store: LoadableStore,
+  app: ServerAPI,
+  name: string
+): Promise<void> {
+  return store.load().then(
+    () => {},
+    (error: unknown) => {
+      app.debug(`${name} index load failed: ${String(error)}`)
+    }
+  )
 }
 
 /** A source that can be periodically refreshed and closed. */
@@ -64,6 +71,12 @@ export interface RefreshSchedulerOptions<S extends RefreshableSource> {
   intervalMs: number
   /** Initial delay override for tests. Defaults to 30 seconds. */
   initialDelayMs?: number
+  /**
+   * Optional store-hydration promise awaited before the first refresh runs, so
+   * a slow on-disk `store.load()` cannot race and overwrite an early
+   * `refreshAll()`.
+   */
+  ready?: Promise<void>
 }
 
 /**
@@ -76,7 +89,7 @@ export interface RefreshSchedulerOptions<S extends RefreshableSource> {
 export function startRefreshScheduler<S extends RefreshableSource> (
   options: RefreshSchedulerOptions<S>
 ): S {
-  const { source, app, name, intervalMs } = options
+  const { source, app, name, intervalMs, ready } = options
   const initialDelayMs = options.initialDelayMs ?? INITIAL_REFRESH_DELAY_SECONDS * MS_PER_SECOND
 
   let refreshing = false
@@ -87,7 +100,14 @@ export function startRefreshScheduler<S extends RefreshableSource> (
       return
     }
     refreshing = true
-    source.refreshAll(abortController.signal)
+    const run = async (): Promise<void> => {
+      if (ready !== undefined) {
+        await ready
+      }
+      if (abortController.signal.aborted) return
+      await source.refreshAll(abortController.signal)
+    }
+    run()
       .catch(error => {
         if (!abortController.signal.aborted) {
           app.debug(`${name} ${reason} failed: ${String(error)}`)

@@ -176,6 +176,7 @@ export function createBridgeClearanceResolver (deps: ClearanceResolverDeps): Bri
         failedFetchStartedAt.delete(id)
       })
       .catch((error: unknown) => {
+        if (closed) return
         // Transient failure: leave it uncached as a clearance so a later
         // encounter retries rather than reading "unknown" for the session.
         // Three bounds keep that from becoming a tight loop: the inFlight

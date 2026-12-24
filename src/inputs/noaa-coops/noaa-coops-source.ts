@@ -20,6 +20,7 @@ import { COOPS_POI_TYPE, COOPS_SK_ICON, coopsInternalId, stationPageUrl } from '
 import { renderCoopsDetail } from './coops-detail.js'
 import { buildCoopsSections } from './coops-sections.js'
 import { withListProvenance, type PoiSource } from '../poi-source.js'
+import { createNotFoundError } from '../../shared/errors.js'
 import type { Bbox, PoiDetailView, PoiSummary, Position } from '../../shared/types.js'
 import { shouldSkipOutsideUsWaters } from '../../shared/us-waters.js'
 import { openSeaMapMarkerUrl } from '../../shared/map-link.js'
@@ -179,9 +180,10 @@ export function createNoaaCoopsSource (config: NoaaCoopsSourceConfig): NoaaCoops
       return withListProvenance(result, 'local')
     },
     getDetails: async (id: string): Promise<PoiDetailView> => {
-      const record = store.snapshot().records[id]
+      const records = store.snapshot().records
+      const record = Object.hasOwn(records, id) ? records[id] : undefined
       if (record === undefined) {
-        throw new Error(`No CO-OPS station for "${id}"`)
+        throw createNotFoundError(`No CO-OPS station for "${id}"`)
       }
       // The index is held in memory, so getDetails always serves locally without
       // issuing HTTP. A purely local serve is not evidence of upstream

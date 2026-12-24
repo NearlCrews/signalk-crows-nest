@@ -52,6 +52,11 @@ export interface HydratedDetailCache<V extends {}> {
   /** Replace both the in-memory cache and the complete persisted snapshot. */
   replaceAll: (values: ReadonlyMap<string, V>) => void
   /**
+   * Epoch milliseconds of the newest hydrated entry read from disk at startup,
+   * or undefined when nothing was hydrated.
+   */
+  newestTimestamp: () => number | undefined
+  /**
    * Flush the pending store write and drop the in-memory cache. The on-disk
    * file is left in place so a later cold start can hydrate it.
    */
@@ -67,9 +72,13 @@ export function createHydratedDetailCache<V extends {}> (
   let store: DetailStore<V> | undefined = dataDir === undefined
     ? undefined
     : createDetailStore<V>({ directoryPath: dataDir, fileName, isValue, maxEntries })
+  let hydratedNewestTimestamp: number | undefined
   if (store !== undefined) {
     for (const [id, entry] of Object.entries(store.load())) {
       cache.set(id, entry.value)
+      if (hydratedNewestTimestamp === undefined || entry.timestamp > hydratedNewestTimestamp) {
+        hydratedNewestTimestamp = entry.timestamp
+      }
     }
   }
   return {
@@ -84,6 +93,7 @@ export function createHydratedDetailCache<V extends {}> (
       }
       store?.replaceAll(values)
     },
+    newestTimestamp: (): number | undefined => hydratedNewestTimestamp,
     close: (): void => {
       store?.flush()
       // Dropping the store reference makes persist a no-op from here on, so a

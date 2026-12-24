@@ -11,7 +11,7 @@
  */
 
 import type * as React from 'react'
-import { LabeledField, Textarea } from 'signalk-nearlcrews-ui'
+import { Code, LabeledField, Textarea } from 'signalk-nearlcrews-ui'
 import { RECOMMENDED_OVERPASS_FALLBACK_ENDPOINTS } from '../../shared/overpass-endpoints.js'
 import { FALLBACK_LABEL, fallbackEndpointsError } from '../endpoint-validation.js'
 
@@ -51,10 +51,12 @@ export default function FallbackEndpointsField ({ value, onChange }: Props): Rea
           Optional Overpass mirrors, one per line, tried in order when the primary
           endpoint is unreachable. Leave empty to use only the primary. The
           placeholder shows suggested full-planet mirrors. Avoid regional extracts
-          such as overpass.osm.ch, which return no data outside their region.
+          such as <Code break='segments'>overpass.osm.ch</Code>, which return no
+          data outside their region.
         </>
       }
       error={fallbackEndpointsError(value)}
+      errorLive='polite'
     >
       {/*
         A textarea gets sentence capitalization, autocorrection, and spell

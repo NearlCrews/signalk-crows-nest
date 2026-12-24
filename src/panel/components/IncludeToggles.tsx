@@ -5,23 +5,32 @@
  * group of layer checkboxes, plus a warning shown only when every box is off
  * (the source is enabled but would import nothing). The shared `CheckboxGroup`
  * renders the fieldset, the responsive grid, and the polite empty-selection
- * warning; this component maps the plugin's per-layer boolean flags onto the
- * group's value array so the three cards cannot drift. A card that carries an
- * extra control in the same group (NOAA ENC's scale-band selector) passes it
- * as `children`, rendered above the grid; a card with a standing explanation
- * (why a heavy layer defaults off) passes it as `description`, which the group
- * renders under its legend and links to the fieldset.
+ * warning, and `toCheckboxGroupValue` / `applyCheckboxGroupValue` from
+ * `signalk-nearlcrews-ui/composites` bridge the plugin's per-layer boolean
+ * reducer actions to the group's value array.
  */
 
 import type * as React from 'react'
-import { CheckboxGroup } from 'signalk-nearlcrews-ui/composites'
-import { applySelectedValues, selectedValues, type ValueToggle } from '../checkbox-group-value.js'
+import {
+  applyCheckboxGroupValue,
+  CheckboxGroup,
+  toCheckboxGroupValue,
+  type CheckboxGroupOption
+} from 'signalk-nearlcrews-ui/composites'
+
+/** One boolean layer exposed to a `CheckboxGroup`. */
+interface LayerToggleOption<Value extends string = string> extends CheckboxGroupOption<Value> {
+  /** Whether the layer is currently on. */
+  checked: boolean
+  /** Called with the new state when the selection flips this layer. */
+  onChange: (checked: boolean) => void
+}
 
 interface Props {
   /** The fieldset legend. */
   legend: string
   /** The layer checkboxes, in render order. */
-  options: ReadonlyArray<ValueToggle>
+  options: ReadonlyArray<LayerToggleOption>
   /** Warning shown, and announced, only while every option is off. */
   emptyWarning: string
   /** Optional standing note rendered under the legend. */
@@ -38,13 +47,25 @@ export default function IncludeToggles ({
   description,
   children
 }: Props): React.ReactElement {
+  const flags: Record<string, boolean> = {}
+  for (const option of options) {
+    flags[option.value] = option.checked
+  }
+  const value = toCheckboxGroupValue(flags, options)
+  const handleValueChange = (nextValues: readonly string[]): void => {
+    const nextFlags = applyCheckboxGroupValue(nextValues, options)
+    for (const option of options) {
+      const checked = nextFlags[option.value] === true
+      if (checked !== option.checked) option.onChange(checked)
+    }
+  }
   return (
     <CheckboxGroup
       legend={legend}
       description={description}
       options={options}
-      value={selectedValues(options)}
-      onValueChange={(values) => applySelectedValues(options, values)}
+      value={value}
+      onValueChange={handleValueChange}
       emptyWarning={emptyWarning}
     >
       {children}

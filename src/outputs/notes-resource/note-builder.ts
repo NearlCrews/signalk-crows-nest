@@ -7,12 +7,11 @@
  *
  * Schema notes worth carrying:
  *
- * - `name` is the marker's display string. The legacy `Note` interface
- *   (resourcetypes.d.ts) uses `name`; the newer typebox `NoteBaseModel`
- *   schema uses `title` and defaults `additionalProperties` to false. The
- *   plugin follows the legacy `name` form because that is what Freeboard-SK
- *   currently consumes. If a strict server-side validator begins enforcing
- *   the typebox schema, this is the field that would need to be aliased.
+ * - `name` and `title` both carry the marker's display string. The legacy
+ *   `Note` interface (`resourcetypes.d.ts`) and Freeboard-SK read `name`,
+ *   while Signal K 2.38+ TypeBox `NoteBaseModelSchema` defines `title`.
+ *   Emitting both satisfies strict Signal K v2 clients and legacy consumers
+ *   without breaking either.
  * - `url` is the external web page for the POI (the source-specific viewer).
  *   `href` is reserved by SignalK for chaining notes to other SignalK
  *   resources and is intentionally never set.
@@ -129,6 +128,7 @@ export function buildNoteResource (input: NoteResourceInput): Record<string, unk
   // otherwise propagate it onto the wire.
   const note: Record<string, unknown> = {
     name,
+    title: name,
     position: { latitude: position.latitude, longitude: position.longitude },
     properties,
     $source: PLUGIN_ID

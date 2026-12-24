@@ -89,6 +89,8 @@ interface Props {
    * for an operator triaging the panel.
    */
   status?: SourceStatus
+  /** Optional tone marking validation issues inside a collapsed card. */
+  tone?: StatusTone
   /** The source's configuration fields. */
   children: React.ReactNode
 }
@@ -103,6 +105,7 @@ export default function DataSourceCard ({
   triggerRefs,
   onToggleEnabled,
   status,
+  tone,
   children
 }: Props): React.ReactElement {
   // The slug already determines the name, so the card looks it up rather than
@@ -119,6 +122,7 @@ export default function DataSourceCard ({
       id={sourceCardDomId(cardId)}
       title={name}
       headingLevel={3}
+      tone={tone}
       triggerRef={(node) => {
         triggerRefs.current[cardId] = node
       }}

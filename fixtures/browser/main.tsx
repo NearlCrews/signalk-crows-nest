@@ -77,6 +77,9 @@ const imperialPreset = {
   }
 }
 
+/** The latest configuration saved by the fixture host, served back on readback. */
+let persistedConfiguration: unknown
+
 /** A JSON reply, the only kind this fixture serves. */
 function jsonResponse (body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -88,6 +91,12 @@ function jsonResponse (body: unknown, status: number): Response {
 window.fetch = async (input): Promise<Response> => {
   const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
   const path = new URL(rawUrl, window.location.origin).pathname
+  if (path === '/skServer/plugins/signalk-crows-nest/config') {
+    if (fixtureParams.has('save-error')) {
+      return jsonResponse({ error: 'save failed' }, 500)
+    }
+    return jsonResponse({ configuration: persistedConfiguration }, 200)
+  }
   if (path.startsWith('/signalk/v1/unitpreferences/')) {
     // The per-user applicationData document is left 404ing below, so the
     // ladder falls through to the server-wide active preset, which is the
@@ -145,6 +154,7 @@ try {
           : undefined
     )
     const save = (nextConfiguration: unknown): void => {
+      persistedConfiguration = nextConfiguration
       document.body.dataset.saveCount = String(Number(document.body.dataset.saveCount ?? 0) + 1)
       document.body.dataset.savedConfiguration = JSON.stringify(nextConfiguration)
       setConfiguration(nextConfiguration)

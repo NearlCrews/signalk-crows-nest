@@ -430,8 +430,11 @@ self-contained module registered on one line in `src/index.ts`.
     the detail LRU from disk at construction, mirrors inserts to the store, and
     on close flushes the pending write, drops the store reference so a late
     list resolution persists nothing, and clears the cache),
-    `relative-time-format.ts` (the `formatRelativeDelta` unit-stepping the
-    panel's status bar and the ActiveCaptain detail renderer share),
+    `errors.ts` (the `createNotFoundError` helper that tags missing resource
+    and property lookups with `code: 'ENOENT'` so Signal K returns HTTP 404),
+    `relative-time-format.ts` (the `formatRelativeDelta` unit-stepping used by
+    the ActiveCaptain detail renderer; the configuration panel uses
+    `signalk-nearlcrews-ui`'s `RelativeAge`),
     `namespaced-id.ts` (the `splitOnFirstSeparator` helper, plus its
     `splitOnFirstUnderscore` wrapper), `time.ts` (the millisecond and
     second constants the relative-time formatters share), `length.ts` (the
@@ -459,9 +462,7 @@ self-contained module registered on one line in `src/index.ts`.
     `active-captain-poi-types.ts` (the grouped options and collapsed
     selection summary), `source-status-pill.ts` (the pure `pillVariant` +
     `pillContent` helpers behind the per-source status pill on each card
-    header and the detail line in its body), `checkbox-group-value.ts` (the
-    pure translation between per-layer boolean flags and the shared
-    `CheckboxGroup`'s value array), `select-all-state.ts` (the pure tri-state
+    header and the detail line in its body), `select-all-state.ts` (the pure tri-state
     select-all derivation for the ActiveCaptain POI-type selector),
     `endpoint-validation.ts` (the usable-endpoint checks the two OpenSeaMap
     connection fields and the save bar report from, built on the same
@@ -473,8 +474,12 @@ self-contained module registered on one line in `src/index.ts`.
     timeout the status poller and the unit-preferences fetch share), and
     `unit-system.ts` (the React-free display-units module keyed off the server
     unit-preset's `categories.length.targetUnit`). `hooks/` holds `use-config`,
-    `use-status` (which also exposes `lastUpdatedMs`), and `use-unit-system`
-    (resolves the display system from the server's unit preferences).
+    `use-status` (which also exposes `lastUpdatedMs` and applies a brief
+    post-save restart grace window), `use-unit-system`
+    (resolves the display system from the server's unit preferences),
+    `field-validity-context` (tracks per-field draft validity and discard reset
+    versions across cards), and `use-save-verification` (polls the server config
+    endpoint after Save to confirm persistence).
     `components/` holds the layout pieces: `StatusBar` (a shared `Section`
     holding the per-source health `Table` and the recent-error `Banner`),
     `DataSourcesSection` (the per-source accordion shell),
@@ -672,6 +677,9 @@ self-contained module registered on one line in `src/index.ts`.
   size baseline, then render it as the Admin host does and assert it mounts on the
   production JSX runtime with its Plugin status section present.
 - `npm test` - run the test suite under `test/`.
+- `npm run test:upstreams` - build the plugin and probe all eight live upstream
+  data sources (`--allow-maintenance` tolerates transient upstream maintenance
+  windows).
 - `npm run typecheck` - type-check the plugin, the panel, the tests, and the
   browser suite without emitting.
 - `npm run lint` - run code, Markdown, and spelling checks.

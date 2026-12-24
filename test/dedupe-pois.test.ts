@@ -257,3 +257,11 @@ test('a high-latitude duplicate merges even with lower-latitude points in the li
   const merged = result.find((entry) => entry.id === '1')
   assert.deepEqual(merged?.sources, ['activecaptain', 'openseamap'])
 })
+
+test('duplicates straddling the antimeridian merge across +/-180 longitude', () => {
+  const base = poi('1', BASE_SOURCE_ID, 'Marina', 0, 179.9999)
+  const osm = poi('node/10', 'openseamap', 'Marina', 0, -179.9999)
+  const result = dedupeAgainstBase([base, osm], new Set(['openseamap']), 50)
+  assert.equal(result.length, 1, 'duplicates 22 m apart across +/-180 merge into one')
+  assert.deepEqual(result[0]?.sources, ['activecaptain', 'openseamap'])
+})

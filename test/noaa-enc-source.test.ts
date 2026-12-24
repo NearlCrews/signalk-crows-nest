@@ -698,7 +698,7 @@ test('a listed feature survives a restart and renders offline from the on-disk s
     })
     await first.listPointsOfInterest({ south: 41, west: -72, north: 43, east: -70 }, '')
     first.close()
-    assert.ok(existsSync(join(dir, 'noaa-enc-cache.json')), 'the detail store is written on close')
+    assert.ok(existsSync(join(dir, 'noaa-enc-coastal-cache.json')), 'the band-scoped detail store is written on close')
 
     // Second run: the client is offline (queryById rejects), yet the previously
     // fetched feature renders from the hydrated store without any upstream call.

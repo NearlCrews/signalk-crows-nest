@@ -63,6 +63,12 @@ export interface PoiCache {
    * which would discard the offline cache on every config-change restart.
    */
   clear: () => void
+  /**
+   * Drop the in-memory cache without touching the on-disk store. Safe to call
+   * on plugin teardown so a stopped run releases memory while preserving the
+   * offline store for the next cold start.
+   */
+  close: () => void
   /** Number of detail entries currently held in the cache. */
   size: () => number
 }
@@ -145,6 +151,9 @@ export function createPoiCache (
       cache.clear()
       // Also drop the persisted copy so a restart starts genuinely empty.
       store?.clear()
+    },
+    close: (): void => {
+      cache.clear()
     },
     size: (): number => {
       return cache.size

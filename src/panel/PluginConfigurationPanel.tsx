@@ -11,9 +11,16 @@
  */
 
 import type * as React from 'react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Banner, PanelShell, revealAndFocus, useResetDrafts, useUnsavedChangesGuard } from 'signalk-nearlcrews-ui'
+import {
+  Banner,
+  PanelShell,
+  revealAndFocus,
+  useFieldValidity,
+  useResetDrafts,
+  useUnsavedChangesGuard
+} from 'signalk-nearlcrews-ui'
 import { SaveActionBar } from 'signalk-nearlcrews-ui/composites'
 import AlertsSection from './components/AlertsSection.js'
 import DataSourcesSection from './components/DataSourcesSection.js'
@@ -21,7 +28,9 @@ import { type SourceTriggerRefs } from './components/DataSourceCard.js'
 import StatusBar from './components/StatusBar.js'
 import { endpointInvalidMessage } from './endpoint-validation.js'
 import { isSourceSlug } from './source-names.js'
+import { FieldValidityContext } from './hooks/field-validity-context.js'
 import { useConfig } from './hooks/use-config.js'
+import { useSaveVerification } from './hooks/use-save-verification.js'
 import { useStatus, type StatusPollError } from './hooks/use-status.js'
 import { UnitSystemContext, useUnitSystem } from './hooks/use-unit-system.js'
 import { type SourceSlug } from '../shared/source-ids.js'
@@ -83,16 +92,24 @@ export default function PluginConfigurationPanel (props: Props): React.ReactElem
 }
 
 function SupportedPluginConfigurationPanel ({ configuration, save }: Props): React.ReactElement {
-  const { status, error, lastUpdatedMs } = useStatus()
+  // The save bar takes its own confirmation down a short while after this
+  // timestamp, and `useStatus` uses it to avoid flashing a false poll error
+  // during the brief plugin restart window immediately following Save.
+  const [saveRequestedAt, setSaveRequestedAt] = useState<number | null>(null)
+  const { status, error, lastUpdatedMs } = useStatus(saveRequestedAt)
   const bannerText = statusBannerText(error)
   const { state, requestedState, dispatch, markSaveRequested, unconfigured } = useConfig(configuration)
+  const { outcome: saveOutcome, verifySave, clearOutcome } = useSaveVerification()
+  const validity = useFieldValidity()
+  const [draftResetVersion, setDraftResetVersion] = useState(0)
+  const fieldValidityValue = useMemo(
+    () => ({ validity, draftResetVersion }),
+    [validity, draftResetVersion]
+  )
   // The display system the server's unit preferences select; the LengthFields
   // read it through context so the meters-backed config renders in feet when
   // the active preset is imperial.
   const unitSystem = useUnitSystem()
-  // The save bar takes its own confirmation down a short while after this
-  // timestamp, so the panel records the instant and nothing more.
-  const [saveRequestedAt, setSaveRequestedAt] = useState<number | null>(null)
   // Per-source disclosure state lives at the panel root so it survives
   // saves, so the DataSourceCards can iterate it with a stable map,
   // and so it can later be persisted to the URL or to local storage
@@ -143,67 +160,79 @@ function SupportedPluginConfigurationPanel ({ configuration, save }: Props): Rea
   const stateRef = useRef(state)
   stateRef.current = state
   const handleSave = useCallback((): void => {
-    save(stateRef.current)
+    const snapshot = stateRef.current
+    save(snapshot)
     markSaveRequested()
     setSaveRequestedAt(Date.now())
-  }, [save, markSaveRequested])
+    verifySave(snapshot)
+  }, [save, markSaveRequested, verifySave])
 
   // Discard also drops each numeric field's raw-text draft, which restoring
   // the committed value cannot reach when the value is unchanged.
   const resetDrafts = useResetDrafts()
   const handleDiscard = useCallback((): void => {
     dispatch({ type: 'discard', config: requestedState })
+    clearOutcome()
     resetDrafts()
-  }, [dispatch, requestedState, resetDrafts])
+    setDraftResetVersion((version) => version + 1)
+  }, [dispatch, requestedState, clearOutcome, resetDrafts])
+
+  const invalidMessage =
+    endpointInvalidMessage(state) ??
+    (validity.valid ? undefined : 'Enter 0 or a valid four-digit year (1900 to 9999) before saving.')
 
   return (
-    <UnitSystemContext value={unitSystem}>
-      <StatusBar status={status} lastUpdatedMs={lastUpdatedMs} onJumpToSource={jumpToSource} />
-      {/*
-        One announcing banner rather than a hidden live region beside a
-        conditional banner. It is mounted before the first failure, because
-        a live region created together with its text is not announced
-        reliably, and it shows and speaks the same words, so the failure is
-        spoken once. With nothing to report it renders empty and takes up
-        no space.
+    <FieldValidityContext value={fieldValidityValue}>
+      <UnitSystemContext value={unitSystem}>
+        <StatusBar status={status} lastUpdatedMs={lastUpdatedMs} onJumpToSource={jumpToSource} />
+        {/*
+          One announcing banner rather than a hidden live region beside a
+          conditional banner. It is mounted before the first failure, because
+          a live region created together with its text is not announced
+          reliably, and it shows and speaks the same words, so the failure is
+          spoken once. With nothing to report it renders empty and takes up
+          no space.
 
-        Polite rather than assertive, despite the danger tone: nothing is
-        lost, no action is required, and the next poll recovers on its own,
-        so interrupting whatever the operator is reading, again on every
-        changed status code, would cost more than it tells them.
-      */}
-      <Banner
-        id={STATUS_BANNER_DOM_ID}
-        tone='danger'
-        live='polite'
-        title={bannerText?.title}
-      >
-        {bannerText?.body}
-      </Banner>
-      <DataSourcesSection
-        state={state}
-        dispatch={dispatch}
-        status={status}
-        expanded={expandedCards}
-        onToggleExpanded={setCardExpanded}
-        triggerRefs={triggerRefs}
-        open={dataSourcesOpen}
-        onOpenChange={setDataSourcesOpen}
-      />
-      <AlertsSection state={state} dispatch={dispatch} />
-      {/*
-        The save bar blocks on an unusable endpoint rather than letting the
-        plugin swallow it: both endpoint fields are coerced on load, so a
-        typo that reaches the save is replaced by the default and lost.
-      */}
-      <SaveActionBar
-        dirty={dirty}
-        unconfigured={unconfigured}
-        invalidMessage={endpointInvalidMessage(state)}
-        saveRequestedAt={saveRequestedAt}
-        onSave={handleSave}
-        onDiscard={handleDiscard}
-      />
-    </UnitSystemContext>
+          Polite rather than assertive, despite the danger tone: nothing is
+          lost, no action is required, and the next poll recovers on its own,
+          so interrupting whatever the operator is reading, again on every
+          changed status code, would cost more than it tells them.
+        */}
+        <Banner
+          id={STATUS_BANNER_DOM_ID}
+          tone='danger'
+          live='polite'
+          title={bannerText?.title}
+        >
+          {bannerText?.body}
+        </Banner>
+        <DataSourcesSection
+          state={state}
+          dispatch={dispatch}
+          status={status}
+          expanded={expandedCards}
+          onToggleExpanded={setCardExpanded}
+          triggerRefs={triggerRefs}
+          open={dataSourcesOpen}
+          onOpenChange={setDataSourcesOpen}
+        />
+        <AlertsSection state={state} dispatch={dispatch} />
+        {/*
+          The save bar blocks on an unusable endpoint or invalid year draft
+          rather than letting the plugin silently coerce it, and surfaces any
+          server readback failure through `outcome` so Save stays enabled for
+          a retry.
+        */}
+        <SaveActionBar
+          dirty={dirty}
+          unconfigured={unconfigured}
+          invalidMessage={invalidMessage}
+          outcome={saveOutcome}
+          saveRequestedAt={saveRequestedAt}
+          onSave={handleSave}
+          onDiscard={handleDiscard}
+        />
+      </UnitSystemContext>
+    </FieldValidityContext>
   )
 }

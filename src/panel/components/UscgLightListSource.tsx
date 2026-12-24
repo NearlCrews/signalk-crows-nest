@@ -7,9 +7,10 @@
  */
 
 import type * as React from 'react'
-import type { Dispatch } from 'react'
+import { use, type Dispatch } from 'react'
 import { FieldGroup, Text } from 'signalk-nearlcrews-ui'
 import type { ConfigAction } from '../config-reducer.js'
+import { FieldValidityContext } from '../hooks/field-validity-context.js'
 import { DEFAULT_MINIMUM_YEAR } from '../../shared/year-filter.js'
 import { DEFAULT_REFRESH_HOURS } from '../../shared/refresh-hours.js'
 import type { PluginConfig } from '../../shared/types.js'
@@ -23,10 +24,15 @@ interface Props {
   dispatch: Dispatch<ConfigAction>
 }
 
+export const USCG_MIN_YEAR_FIELD_KEY = 'uscg-min-year'
+
 /** The configuration fields for the USCG Light List source. */
 export default function UscgLightListSource ({ state, dispatch }: Props): React.ReactElement {
   // Dedupe defaults on: an absent value is treated as checked.
   const dedupeEnabled = state.uscgLightListDedupe !== false
+  const validityContext = use(FieldValidityContext)
+  const hasAdvancedError =
+    validityContext?.validity.invalidFields.has(USCG_MIN_YEAR_FIELD_KEY) === true
 
   return (
     <>
@@ -35,7 +41,7 @@ export default function UscgLightListSource ({ state, dispatch }: Props): React.
         There is no layer choice; tune the refresh and merge behavior under
         Advanced.
       </Text>
-      <SourceAdvanced>
+      <SourceAdvanced tone={hasAdvancedError ? 'danger' : undefined}>
         <FieldGroup legend='Refresh and freshness'>
           <RefreshHoursField
             upstreamHint={'The NAVCEN district files change as aids are established, ' +
@@ -44,6 +50,7 @@ export default function UscgLightListSource ({ state, dispatch }: Props): React.
             onChange={(hours) => dispatch({ type: 'setUscgLightListRefreshHours', hours })}
           />
           <MinimumYearField
+            fieldKey={USCG_MIN_YEAR_FIELD_KEY}
             label='Earliest update year'
             hint={'Hide records whose last USCG modification date is older than ' +
             'this year. Leave at 0 to import every record. Records with no ' +

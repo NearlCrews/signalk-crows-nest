@@ -23,7 +23,7 @@ import {
   lengthDisplayBounds,
   lengthDisplayFromMeters,
   lengthMetersFromDisplay,
-  lengthUnitLabel
+  lengthNamedUnit
 } from '../unit-system.js'
 
 interface Props {
@@ -68,7 +68,7 @@ export default function LengthField ({
       description={hint}
       layout='inline'
       density={dense === true ? 'compact' : 'default'}
-      unit={lengthUnitLabel(system)}
+      unit={lengthNamedUnit(system)}
       value={lengthDisplayFromMeters(valueMeters, system)}
       onValueChange={(display) => onChangeMeters(
         // Re-clamp in meters, the authoritative space: the display-side bounds

@@ -7,7 +7,10 @@
 import type * as React from 'react'
 import { Checkbox, FieldGroup } from 'signalk-nearlcrews-ui'
 import LengthField from './LengthField.js'
-import { MIN_PROXIMITY_ALARM_RADIUS_METERS } from '../../shared/proximity-radius.js'
+import {
+  MAX_PROXIMITY_ALARM_RADIUS_METERS,
+  MIN_PROXIMITY_ALARM_RADIUS_METERS
+} from '../../shared/proximity-radius.js'
 
 interface Props {
   enabled: boolean
@@ -37,6 +40,7 @@ export default function ProximityAlarmFields ({
         valueMeters={radiusMeters}
         onChangeMeters={onChangeRadius}
         minMeters={MIN_PROXIMITY_ALARM_RADIUS_METERS}
+        maxMeters={MAX_PROXIMITY_ALARM_RADIUS_METERS}
         integer
         disabled={!enabled}
         dense

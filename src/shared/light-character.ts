@@ -45,9 +45,10 @@ const LIGHT_CHARACTER_PATTERN = /^([A-Za-z]+)(\(.+\))?$/
  */
 export function humanizeLightCharacter (raw: string): string {
   const match = raw.match(LIGHT_CHARACTER_PATTERN)
-  if (match === null) {
+  const rawBase = match?.[1]
+  if (rawBase === undefined) {
     return raw
   }
-  const base = PHRASE_BY_UPPERCASE.get(match[1].toUpperCase()) ?? match[1]
-  return match[2] !== undefined ? `${base} ${match[2]}` : base
+  const base = PHRASE_BY_UPPERCASE.get(rawBase.toUpperCase()) ?? rawBase
+  return match?.[2] !== undefined ? `${base} ${match[2]}` : base
 }

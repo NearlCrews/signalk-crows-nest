@@ -116,6 +116,48 @@ function withAcceptEncoding (headers: Record<string, string>): Record<string, st
   return { ...headers, 'Accept-Encoding': ACCEPT_ENCODING }
 }
 
+/** Maximum redirect hops followed for a single GET request. */
+const MAX_REDIRECTS = 5
+
+/** HTTP status codes that carry a `Location` redirect target for GET requests. */
+function isRedirectStatus (status: number): boolean {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308
+}
+
+/**
+ * Resolve and validate a redirect `Location` target against `currentUrl`.
+ * Rejects non-HTTP(S) schemes and `https:` -> `http:` protocol downgrades so a
+ * redirect can never strip TLS or pivot to a local scheme.
+ */
+function resolveRedirectTarget (
+  currentUrl: string,
+  locationHeader: string | string[] | undefined,
+  label: string
+): string {
+  const rawLocation = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader
+  if (typeof rawLocation !== 'string' || rawLocation.trim() === '') {
+    throw new Error(`${label} redirect missing Location header: ${withoutQuery(currentUrl)}`)
+  }
+  const current = new URL(currentUrl)
+  let next: URL
+  try {
+    next = new URL(rawLocation, current)
+  } catch {
+    throw new Error(`${label} redirect carried an invalid Location header: ${withoutQuery(currentUrl)}`)
+  }
+  if (next.protocol !== 'http:' && next.protocol !== 'https:') {
+    throw new Error(
+      `${label} redirect targeted unsupported protocol "${next.protocol}": ${withoutQuery(currentUrl)}`
+    )
+  }
+  if (current.protocol === 'https:' && next.protocol !== 'https:') {
+    throw new Error(
+      `${label} refused insecure redirect downgrade from https to ${next.protocol}: ${withoutQuery(currentUrl)}`
+    )
+  }
+  return next.toString()
+}
+
 /** Raw response captured by {@link requestText}. */
 export interface OneShotResponse {
   status: number
@@ -125,13 +167,13 @@ export interface OneShotResponse {
 
 /**
  * Issue a single GET to `url` with the given headers and resolve with the raw
- * response. `timeoutMs` is a wall-clock deadline and rejects with an error
- * tagged `label` so the caller's source can record which feed timed out. An
- * optional `signal` cancels an in-flight
- * request when the caller's deadline passes, so an abandoned query does not run
- * to completion unread. `maxResponseBytes` bounds the DECODED body so a bad
- * upstream cannot exhaust the plugin process's memory, whether it compresses
- * or not.
+ * response, following up to {@link MAX_REDIRECTS} safe HTTP(S) redirects.
+ * `timeoutMs` is a single wall-clock deadline across all hops and rejects with
+ * an error tagged `label` so the caller's source can record which feed timed
+ * out. An optional `signal` cancels an in-flight request when the caller's
+ * deadline passes, so an abandoned query does not run to completion unread.
+ * `maxResponseBytes` bounds the DECODED body so a bad upstream cannot exhaust
+ * the plugin process's memory, whether it compresses or not.
  */
 export function requestText (
   url: string,
@@ -155,8 +197,9 @@ export function requestText (
       return
     }
 
-    const transport = url.startsWith('https:') ? httpsRequest : httpRequest
     let settled = false
+    let activeUrl = url
+    let activeReq: ReturnType<typeof httpRequest> | null = null
     // Held in the promise scope so the deadline and abort handlers tear the
     // decompressor down alongside the request rather than leaving it open.
     let decoder: Transform | null = null
@@ -170,6 +213,7 @@ export function requestText (
       settled = true
       cleanup()
       decoder?.destroy()
+      activeReq?.destroy()
       reject(error)
     }
     const resolveOnce = (response: OneShotResponse): void => {
@@ -179,101 +223,125 @@ export function requestText (
       resolve(response)
     }
 
-    const req = transport(url, { method: 'GET', headers: withAcceptEncoding(headers) }, res => {
-      const status = res.statusCode ?? 0
-      // A bodyless status is read as plain even when it echoes a
-      // `Content-Encoding`, because there are no bytes to decode.
-      const choice: DecoderChoice = statusHasNoBody(status)
-        ? { kind: 'identity' }
-        : chooseDecoder(res.headers)
-      if (choice.kind === 'unsupported') {
-        const error = new Error(
-          `${label} response used unsupported Content-Encoding "${choice.coding}": ${withoutQuery(url)}`
-        )
-        rejectOnce(error)
-        res.destroy(error)
-        req.destroy()
-        return
-      }
+    const requestHeaders = withAcceptEncoding(headers)
 
-      const chunks: Buffer[] = []
-      let decodedBytes = 0
-
-      // `Content-Length` describes the wire. For a compressed body that is the
-      // compressed size, which says nothing about how far it inflates, so this
-      // cheap up-front rejection is only sound when nothing will be decoded;
-      // the streaming check below carries the compressed case.
-      if (choice.kind === 'identity') {
-        const advertisedLength = Number(res.headers['content-length'])
-        if (Number.isFinite(advertisedLength) && advertisedLength > maxResponseBytes) {
-          const error = new ResponseTooLargeError(label, url, maxResponseBytes)
-          rejectOnce(error)
-          res.destroy(error)
-          req.destroy()
+    const issueHop = (currentUrl: string, hopsRemaining: number): void => {
+      if (settled) return
+      activeUrl = currentUrl
+      const transport = currentUrl.startsWith('https:') ? httpsRequest : httpRequest
+      const req = transport(currentUrl, { method: 'GET', headers: requestHeaders }, res => {
+        const status = res.statusCode ?? 0
+        if (isRedirectStatus(status)) {
+          res.resume()
+          if (hopsRemaining <= 0) {
+            rejectOnce(new Error(
+              `${label} exceeded ${MAX_REDIRECTS} redirects: ${withoutQuery(currentUrl)}`
+            ))
+            return
+          }
+          let nextUrl: string
+          try {
+            nextUrl = resolveRedirectTarget(currentUrl, res.headers.location, label)
+          } catch (error) {
+            rejectOnce(error instanceof Error ? error : new Error(String(error)))
+            return
+          }
+          issueHop(nextUrl, hopsRemaining - 1)
           return
         }
-      }
 
-      // The body is read off the DECODED stream, and the cap is counted there:
-      // a compressed body of a few kilobytes can inflate to gigabytes, so a
-      // limit enforced on the wire bytes would not bound what this process
-      // actually holds. zlib emits output as input arrives, so crossing the
-      // cap aborts mid-inflation rather than after the whole body has expanded.
-      const decoded: Readable = choice.kind === 'decode' ? choice.decoder : res
-      if (choice.kind === 'decode') {
-        decoder = choice.decoder
-        res.on('error', rejectOnce)
-        // A truncated or corrupt body fails inside zlib with a terse message
-        // ("incorrect header check"). Re-tag it with the feed label so it
-        // reaches the caller's status recording reading like every other
-        // transport failure, rather than escaping as a bare stream error.
-        choice.decoder.on('error', (error: Error) => {
-          rejectOnce(new Error(
-            `${label} response could not be decoded: ${error.message}: ${withoutQuery(url)}`
-          ))
-        })
-        res.pipe(choice.decoder)
-      } else {
-        res.on('error', rejectOnce)
-      }
-      decoded.on('data', (chunk: Buffer) => {
-        decodedBytes += chunk.length
-        if (decodedBytes > maxResponseBytes) {
-          const error = new ResponseTooLargeError(label, url, maxResponseBytes)
+        // A bodyless status is read as plain even when it echoes a
+        // `Content-Encoding`, because there are no bytes to decode.
+        const choice: DecoderChoice = statusHasNoBody(status)
+          ? { kind: 'identity' }
+          : chooseDecoder(res.headers)
+        if (choice.kind === 'unsupported') {
+          const error = new Error(
+            `${label} response used unsupported Content-Encoding "${choice.coding}": ${withoutQuery(currentUrl)}`
+          )
           rejectOnce(error)
           res.destroy(error)
-          req.destroy()
           return
         }
-        chunks.push(chunk)
-      })
-      decoded.on('end', () => {
-        resolveOnce({
-          status,
-          body: Buffer.concat(chunks).toString('utf8'),
-          headers: res.headers
+
+        const chunks: Buffer[] = []
+        let decodedBytes = 0
+
+        // `Content-Length` describes the wire. For a compressed body that is the
+        // compressed size, which says nothing about how far it inflates, so this
+        // cheap up-front rejection is only sound when nothing will be decoded;
+        // the streaming check below carries the compressed case.
+        if (choice.kind === 'identity') {
+          const advertisedLength = Number(res.headers['content-length'])
+          if (Number.isFinite(advertisedLength) && advertisedLength > maxResponseBytes) {
+            const error = new ResponseTooLargeError(label, currentUrl, maxResponseBytes)
+            rejectOnce(error)
+            res.destroy(error)
+            return
+          }
+        }
+
+        // The body is read off the DECODED stream, and the cap is counted there:
+        // a compressed body of a few kilobytes can inflate to gigabytes, so a
+        // limit enforced on the wire bytes would not bound what this process
+        // actually holds. zlib emits output as input arrives, so crossing the
+        // cap aborts mid-inflation rather than after the whole body has expanded.
+        const decoded: Readable = choice.kind === 'decode' ? choice.decoder : res
+        if (choice.kind === 'decode') {
+          decoder = choice.decoder
+          res.on('error', rejectOnce)
+          // A truncated or corrupt body fails inside zlib with a terse message
+          // ("incorrect header check"). Re-tag it with the feed label so it
+          // reaches the caller's status recording reading like every other
+          // transport failure, rather than escaping as a bare stream error.
+          choice.decoder.on('error', (error: Error) => {
+            rejectOnce(new Error(
+              `${label} response could not be decoded: ${error.message}: ${withoutQuery(currentUrl)}`
+            ))
+          })
+          res.pipe(choice.decoder)
+        } else {
+          res.on('error', rejectOnce)
+        }
+        decoded.on('data', (chunk: Buffer) => {
+          decodedBytes += chunk.length
+          if (decodedBytes > maxResponseBytes) {
+            const error = new ResponseTooLargeError(label, currentUrl, maxResponseBytes)
+            rejectOnce(error)
+            res.destroy(error)
+            return
+          }
+          chunks.push(chunk)
+        })
+        decoded.on('end', () => {
+          resolveOnce({
+            status,
+            body: Buffer.concat(chunks).toString('utf8'),
+            headers: res.headers
+          })
+        })
+        res.on('aborted', () => {
+          rejectOnce(new Error(`${label} response ended prematurely: ${withoutQuery(currentUrl)}`))
         })
       })
-      res.on('aborted', () => {
-        rejectOnce(new Error(`${label} response ended prematurely: ${withoutQuery(url)}`))
-      })
-    })
+      activeReq = req
+      req.on('error', rejectOnce)
+      req.end()
+    }
+
     const onAbort = (): void => {
       const reason = signal?.reason instanceof Error
         ? signal.reason
-        : new Error(`${label} request aborted: ${withoutQuery(url)}`)
+        : new Error(`${label} request aborted: ${withoutQuery(activeUrl)}`)
       rejectOnce(reason)
-      req.destroy()
     }
     const deadline = setTimeout(() => {
-      const error = new Error(`${label} request timed out after ${timeoutMs} ms: ${withoutQuery(url)}`)
+      const error = new Error(`${label} request timed out after ${timeoutMs} ms: ${withoutQuery(activeUrl)}`)
       rejectOnce(error)
-      req.destroy()
     }, timeoutMs)
     deadline.unref()
-    req.on('error', rejectOnce)
     signal?.addEventListener('abort', onAbort, { once: true })
-    req.end()
+    issueHop(url, MAX_REDIRECTS)
   })
 }
 

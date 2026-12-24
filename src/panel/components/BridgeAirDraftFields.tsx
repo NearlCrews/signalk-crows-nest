@@ -7,7 +7,7 @@
  */
 
 import type * as React from 'react'
-import { Checkbox, FieldGroup } from 'signalk-nearlcrews-ui'
+import { Checkbox, Code, FieldGroup } from 'signalk-nearlcrews-ui'
 import LengthField from './LengthField.js'
 import {
   MIN_CLEARANCE_MARGIN_METERS,
@@ -51,7 +51,13 @@ export default function BridgeAirDraftFields ({
       />
       <LengthField
         label='Vessel air draft'
-        hint="0 = use the vessel's design.airHeight from the Signal K data model. Set a value here only as a fallback for a vessel that does not report design.airHeight."
+        hint={
+          <>
+            0 = use the vessel&apos;s <Code break='segments'>design.airHeight</Code> from
+            the Signal K data model. Set a value here only as a fallback for a vessel
+            that does not report <Code break='segments'>design.airHeight</Code>.
+          </>
+        }
         valueMeters={airDraftMeters}
         onChangeMeters={onChangeAirDraft}
         minMeters={NO_FALLBACK_AIR_DRAFT_METERS}

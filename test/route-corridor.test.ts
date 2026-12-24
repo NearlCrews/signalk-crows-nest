@@ -302,3 +302,24 @@ test('scanRouteCorridor returns an empty list for a non-finite corridor width', 
 
   assert.deepEqual(result, [], 'a non-finite corridor width flags nothing')
 })
+
+test('scanRouteCorridor flags a hazard in the outer turn wedge at a 90-degree waypoint bend', () => {
+  // Leg 0 runs east from (0, 0) to (0, 1); Leg 1 turns south to (-1, 1).
+  // A rock just northeast of the turning waypoint (0, 1) lies beyond the end
+  // of Leg 0 and behind the start of Leg 1, yet is only ~100 m from the
+  // waypoint inside a 500 m corridor.
+  const turn: Position = { latitude: 0, longitude: 1 }
+  const end: Position = { latitude: -1, longitude: 1 }
+  const outerRock: Position = { latitude: 0.0006, longitude: 1.0006 }
+  assert.ok(distanceMeters(turn, outerRock) < 150, 'fixture: rock is within 150 m of turn waypoint')
+
+  const result = scanRouteCorridor({
+    route: routeAhead([turn, end]),
+    pois: [poi('outer-rock', 'Hazard', 'Outer Bend Rock', outerRock)],
+    corridorHalfWidthMeters: 500
+  })
+
+  assert.equal(result.length, 1, 'the outer-wedge hazard is flagged')
+  assert.equal(result[0].id, 'outer-rock')
+  assertClose(result[0].alongTrackDistanceMeters, distanceMeters(VESSEL, turn), 5, 'reported at turn distance')
+})

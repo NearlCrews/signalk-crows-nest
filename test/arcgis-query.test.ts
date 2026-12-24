@@ -3,8 +3,11 @@ import assert from 'node:assert/strict'
 import {
   arcgisByIdParams,
   arcgisEnvelopeParams,
+  arcgisPagedQuery,
+  arcgisQueryById,
   splitArcgisEnvelope
 } from '../src/inputs/arcgis-query.js'
+import { startStubServer } from './helpers.js'
 
 test('splitArcgisEnvelope leaves an ordinary bbox intact', () => {
   const bbox = { south: 40, west: -75, north: 42, east: -73 }
@@ -47,4 +50,39 @@ test('ArcGIS parameter builders reject invalid paging and object ids', () => {
     () => arcgisByIdParams(1.5),
     /object id must be a positive safe integer/
   )
+})
+
+test('arcgisPagedQuery and arcgisQueryById reject HTTP 200 ArcGIS error envelopes instead of returning empty results', async () => {
+  const server = await startStubServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    if (req.url === '/error') {
+      res.end(JSON.stringify({ error: { code: 500, message: 'Unable to complete operation' } }))
+      return
+    }
+    res.end(JSON.stringify({ status: 'unexpected' }))
+  })
+  try {
+    await assert.rejects(
+      () => arcgisPagedQuery({
+        label: 'ENC Direct',
+        context: 'coastal/wreck',
+        buildPageUrl: () => `${server.url}/error`
+      }),
+      /ENC Direct error 500 for coastal\/wreck: Unable to complete operation/
+    )
+    await assert.rejects(
+      () => arcgisPagedQuery({
+        label: 'ENC Direct',
+        context: 'coastal/wreck',
+        buildPageUrl: () => `${server.url}/missing-features`
+      }),
+      /missing GeoJSON features array/
+    )
+    await assert.rejects(
+      () => arcgisQueryById(`${server.url}/error`, 'USACE'),
+      /USACE error 500 for by-id query: Unable to complete operation/
+    )
+  } finally {
+    await server.close()
+  }
 })

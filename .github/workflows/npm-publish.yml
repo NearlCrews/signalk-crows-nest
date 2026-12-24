@@ -38,9 +38,25 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          case "$RELEASE_TAG" in
+            v*) ;;
+            *)
+              echo "Release tag ($RELEASE_TAG) must start with v." >&2
+              exit 1
+              ;;
+          esac
+          if [ "$(git cat-file -t "$RELEASE_TAG" 2>/dev/null || true)" != "tag" ]; then
+            echo "Release tag ($RELEASE_TAG) must be an annotated git tag." >&2
+            exit 1
+          fi
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          TAG="$RELEASE_TAG"
-          TAG="${TAG#v}"
+          case "$PKG_VERSION" in
+            *-*)
+              echo "Refusing to publish prerelease package.json version ($PKG_VERSION)." >&2
+              exit 1
+              ;;
+          esac
+          TAG="${RELEASE_TAG#v}"
           if [ "$PKG_VERSION" != "$TAG" ]; then
             echo "Release tag ($TAG) does not match package.json version ($PKG_VERSION)" >&2
             exit 1
@@ -90,9 +106,14 @@ jobs:
         with:
           name: npm-package
           path: artifacts
-      - run: >-
-          npx --yes npm@12.0.2 publish ./artifacts/signalk-crows-nest-*.tgz
-          --provenance --access public
+      - name: Publish the verified tarball
+        run: |
+          set -- ./artifacts/signalk-crows-nest-*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "Expected exactly one release tarball in ./artifacts, found $#." >&2
+            exit 1
+          fi
+          npx --yes npm@12.0.2 publish "$1" --provenance --access public
       - name: Verify registry source commit
         run: |
           EXPECTED_GIT_HEAD="$(git rev-parse HEAD)"

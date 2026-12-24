@@ -25,6 +25,7 @@
  */
 
 import { assertResponseOk, createHttpClient, type RateLimitOptions } from '../http-client.js'
+import { createNotFoundError } from '../../shared/errors.js'
 import { PLUGIN_USER_AGENT } from '../../shared/plugin-id.js'
 import { MS_PER_SECOND } from '../../shared/time.js'
 import { normalizeFallbackEndpoints } from '../../shared/overpass-endpoints.js'
@@ -216,7 +217,7 @@ function parseTypedId (typedId: string): { type: OsmElementType, id: number } {
     (type !== 'node' && type !== 'way' && type !== 'relation') ||
     !Number.isInteger(id) || id <= 0
   ) {
-    throw new Error(`Invalid OSM element id "${typedId}"`)
+    throw createNotFoundError(`Invalid OSM element id "${typedId}"`)
   }
   return { type, id }
 }
@@ -379,6 +380,7 @@ export function createOverpassClient (
     const startedAt = now()
     for (let i = 0; i < endpointList.length; i++) {
       const endpoint = endpointList[i]
+      if (endpoint === undefined) continue
       try {
         return await attemptRawQuery(endpoint, query, errorPrefix, signal)
       } catch (error) {

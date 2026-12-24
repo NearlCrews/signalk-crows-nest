@@ -2,9 +2,8 @@
  * Runs the TypeScript 7 compiler that `@typescript/native` installs.
  *
  * `devDependencies` carries two compilers under npm aliases: `typescript`
- * resolves to `@typescript/typescript6`, so tools that import the compiler
- * API (typescript-eslint through neostandard, and knip) get the TypeScript 6
- * API they support, while `@typescript/native` is the real `typescript`
+ * resolves to `@typescript/typescript6`, so typescript-eslint (through
+ * neostandard) gets the TypeScript 6 compiler API its peer range requires, while `@typescript/native` is the real `typescript`
  * package at 7.x that builds and type-checks this repository. The shim's own
  * dependency on TypeScript 6 also declares a `tsc` binary, so which package
  * `node_modules/.bin/tsc` links to depends on install order. This wrapper

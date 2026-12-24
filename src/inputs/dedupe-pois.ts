@@ -241,16 +241,26 @@ export function dedupeAgainstBase (
   // the equator. A mean latitude broke this for every point poleward of it,
   // and those duplicates survived the pass.
   let referenceLatitude = 0
+  let hasNearEastSeam = false
+  let hasNearWestSeam = false
   for (const poi of pois) {
     const absolute = Math.abs(poi.position.latitude)
     if (absolute > referenceLatitude) referenceLatitude = absolute
+    if (poi.position.longitude > 90) hasNearEastSeam = true
+    if (poi.position.longitude < -90) hasNearWestSeam = true
   }
+  const unwrapAntimeridian = hasNearEastSeam && hasNearWestSeam
   const lonScale = METERS_PER_DEGREE * Math.cos(referenceLatitude * Math.PI / 180)
   /** Project a POI to its grid cell on the shared scale. */
-  const cellCoords = (poi: PoiSummary): [number, number] => [
-    Math.floor((poi.position.longitude * lonScale) / cellRadius),
-    Math.floor((poi.position.latitude * METERS_PER_DEGREE) / cellRadius)
-  ]
+  const cellCoords = (poi: PoiSummary): [number, number] => {
+    const lon = unwrapAntimeridian && poi.position.longitude < 0
+      ? poi.position.longitude + 360
+      : poi.position.longitude
+    return [
+      Math.floor((lon * lonScale) / cellRadius),
+      Math.floor((poi.position.latitude * METERS_PER_DEGREE) / cellRadius)
+    ]
+  }
 
   const basePois = pois.filter((poi) => poi.source === BASE_SOURCE_ID)
   // With no base layer there is nothing to dedupe against: every POI passes

@@ -104,7 +104,7 @@ function featureLatLon (
 
 /** The first slash-delimited segment of a notice TITLE, used as a last-resort name. */
 function firstTitleSegment (title: string): string {
-  const [head] = title.split('/')
+  const [head = ''] = title.split('/')
   return head.trim()
 }
 
@@ -226,7 +226,12 @@ export function createLnmClient (config: LnmClientConfig = {}): LnmClient {
       if (result.status !== 'ok') {
         return result
       }
-      const collection = JSON.parse(result.body) as { features?: LnmFeature[] } | null
+      let collection: { features?: LnmFeature[] } | null
+      try {
+        collection = JSON.parse(result.body) as { features?: LnmFeature[] } | null
+      } catch (error) {
+        return { status: 'error', message: `invalid JSON response: ${String(error)}` }
+      }
       const features = collection?.features
       // A GeoJSON file always ships a features array, empty when the layer
       // page holds nothing. Anything else is valid JSON in a shape this parser

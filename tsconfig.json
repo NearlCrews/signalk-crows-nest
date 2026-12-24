@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2023",
     "module": "node16",
     "moduleResolution": "node16",
     "lib": ["ES2023"],
@@ -10,6 +10,7 @@
     "declaration": true,
     "sourceMap": true,
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,

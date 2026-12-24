@@ -28,21 +28,37 @@ export function formatRelativeDelta (
   units: ReadonlyArray<RelativeUnit>,
   formatter: Intl.RelativeTimeFormat
 ): string {
+  if (units.length === 0) {
+    return formatter.format(Math.round(deltaSeconds), 'second')
+  }
   const absSeconds = Math.abs(deltaSeconds)
 
   let index = units.length - 1
   for (let i = 0; i < units.length; i++) {
-    if (absSeconds >= units[i][1]) {
+    const entry = units[i]
+    if (entry !== undefined && absSeconds >= entry[1]) {
       index = i
       break
     }
   }
 
-  while (index > 0 &&
-    Math.round(absSeconds / units[index][1]) * units[index][1] >= units[index - 1][1]) {
+  while (index > 0) {
+    const current = units[index]
+    const larger = units[index - 1]
+    if (
+      current === undefined ||
+      larger === undefined ||
+      Math.round(absSeconds / current[1]) * current[1] < larger[1]
+    ) {
+      break
+    }
     index -= 1
   }
 
-  const [unit, secondsPerUnit] = units[index]
+  const chosen = units[index]
+  if (chosen === undefined) {
+    return formatter.format(Math.round(deltaSeconds), 'second')
+  }
+  const [unit, secondsPerUnit] = chosen
   return formatter.format(Math.round(deltaSeconds / secondsPerUnit), unit)
 }

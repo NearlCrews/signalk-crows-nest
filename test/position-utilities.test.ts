@@ -112,6 +112,22 @@ test('positionToBbox rejects finite coordinates outside geographic ranges', () =
   )
 })
 
+test('positionToBbox encloses the full search circle at high latitudes and polar caps', () => {
+  // At 60 N with a 1,000 km search radius, the due-north point sits ~8.993 deg
+  // poleward (~68.993 N). Diagonal great-circle projection used to curve
+  // equatorward and under-enclose the northern edge by ~187 km.
+  const center: Position = { latitude: 60, longitude: -150 }
+  const bbox = positionToBbox(center, 1_000_000)
+  assert.ok(bbox.north >= 68.99, `north edge (${bbox.north}) must enclose due-north 1,000 km`)
+  assert.ok(bbox.south <= 51.01, `south edge (${bbox.south}) must enclose due-south 1,000 km`)
+
+  // Polar cap: when the circle reaches the North Pole, longitude spans all 360 deg.
+  const polar = positionToBbox({ latitude: 88, longitude: 10 }, 500_000)
+  assert.equal(polar.north, 90)
+  assert.equal(polar.west, -180)
+  assert.equal(polar.east, 180)
+})
+
 test('unionBbox encloses ordinary overlapping boxes', () => {
   assert.deepEqual(
     unionBbox(

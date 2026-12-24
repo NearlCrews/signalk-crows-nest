@@ -19,6 +19,6 @@ export function combineAbortSignals (signals: Array<AbortSignal | undefined>): A
   // leaving the request with no timeout or cancellation. Every caller passes at least one signal, so
   // make a future all-undefined caller a loud error rather than a silent permanently-in-flight fetch.
   if (defined.length === 0) throw new Error('combineAbortSignals: at least one signal must be defined')
-  if (defined.length === 1) return defined[0]
+  if (defined.length === 1 && defined[0] !== undefined) return defined[0]
   return AbortSignal.any(defined)
 }

@@ -19,22 +19,56 @@
 export const DEFAULT_OVERPASS_ENDPOINT = 'https://overpass-api.de/api/interpreter'
 
 /**
- * Vetted fallback mirrors suggested to the user, in preference order. Both are
- * full-planet public instances confirmed to serve global (including US) data
+ * Vetted fallback mirrors suggested to the user, in preference order. Each is
+ * a full-planet public instance confirmed to serve global (including US) data
  * and to permit polite low-volume use. They are SUGGESTIONS surfaced in the
  * admin UI, not an enabled-by-default list: a published plugin should not route
  * every install's traffic onto volunteer mirrors without the operator opting
  * in, so the fallback list defaults empty.
  *
- * Deliberately excluded: `overpass.osm.ch` is a Switzerland-only extract (it
- * answers a US bounding box with HTTP 200 and zero elements), so it would
- * silently drop data for most of the world; `maps.mail.ru` is suspended; and
- * Geofabrik requires a paid API key.
+ * Deliberately excluded: `overpass.kumi.systems` is a DNS CNAME alias for
+ * `overpass.private.coffee` rather than an independent mirror, so listing both
+ * would retry the same host twice during failover; `overpass.osm.ch` is a
+ * Switzerland-only extract (it answers a US bounding box with HTTP 200 and
+ * zero elements), so it would silently drop data for most of the world;
+ * `maps.mail.ru` is suspended; and Geofabrik requires a paid API key.
  */
 export const RECOMMENDED_OVERPASS_FALLBACK_ENDPOINTS: readonly string[] = [
-  'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter'
 ]
+
+/**
+ * Known hostname aliases that resolve to the same physical Overpass instance.
+ * Maps the retired hostname (lowercased) to the canonical hostname so a saved
+ * configuration listing both mirrors only attempts the host once per failover.
+ */
+const OVERPASS_HOST_ALIASES: Readonly<Record<string, string>> = {
+  'overpass.kumi.systems': 'overpass.private.coffee'
+}
+
+/**
+ * Canonical deduplication key for an Overpass endpoint URL. Normalizes known
+ * DNS CNAME mirror aliases (such as `overpass.kumi.systems` ->
+ * `overpass.private.coffee`) so existing configurations that list both do not
+ * retry the same upstream host twice.
+ */
+export function canonicalOverpassMirrorKey (endpoint: string): string {
+  try {
+    const url = new URL(endpoint)
+    const host = url.hostname.toLowerCase()
+    const canonicalHost = Object.hasOwn(OVERPASS_HOST_ALIASES, host)
+      ? OVERPASS_HOST_ALIASES[host]
+      : undefined
+    if (canonicalHost !== undefined) {
+      url.protocol = 'https:'
+      url.hostname = canonicalHost
+      return url.toString()
+    }
+    return url.toString()
+  } catch {
+    return endpoint
+  }
+}
 
 /**
  * Return a trimmed absolute HTTP(S) endpoint, or `undefined` when the value is
@@ -91,10 +125,14 @@ export function normalizeFallbackEndpoints (raw: unknown): string[] {
   const endpoints: string[] = []
   for (const value of raw) {
     const endpoint = usableEndpoint(value)
-    if (endpoint === undefined || seen.has(endpoint)) {
+    if (endpoint === undefined) {
       continue
     }
-    seen.add(endpoint)
+    const key = canonicalOverpassMirrorKey(endpoint)
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
     endpoints.push(endpoint)
   }
   return endpoints

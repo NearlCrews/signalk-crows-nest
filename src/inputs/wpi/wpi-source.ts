@@ -25,6 +25,7 @@
  */
 
 import { createHydratedDetailCache } from '../../shared/hydrated-detail-cache.js'
+import { createNotFoundError } from '../../shared/errors.js'
 import { bboxContainsPoint } from '../../geo/position-utilities.js'
 import { isValidLatitude, isValidLongitude } from '../../shared/numbers.js'
 import { openSeaMapMarkerUrl } from '../../shared/map-link.js'
@@ -176,7 +177,7 @@ export function createWpiSource (config: WpiSourceConfig): PoiSource {
   // One cache holds the whole worldwide index, hydrated from the on-disk store
   // so a cold start offline still lists and renders every previously fetched
   // port.
-  const { cache, replaceAll, close: closeCache } = createHydratedDetailCache<WpiPort>({
+  const { cache, replaceAll, newestTimestamp, close: closeCache } = createHydratedDetailCache<WpiPort>({
     dataDir,
     fileName: STORE_FILE_NAME,
     isValue: isWpiPort,
@@ -185,10 +186,14 @@ export function createWpiSource (config: WpiSourceConfig): PoiSource {
     maxEntries: WPI_MAX_PORT_ENTRIES
   })
   const refreshIntervalMs = Math.max(0, refreshHours) * MS_PER_HOUR
-  // The time of the last successful full fetch, or undefined when none has
-  // happened this session. A hydrated-only cache reads as undefined, so the
-  // first list call still tries to refresh.
-  let lastFetchedAt: number | undefined
+  // Seed lastFetchedAt from the hydrated on-disk store when it is still inside
+  // the freshness window (and not in the future relative to `now()`), so an
+  // unrelated plugin config save does not trigger a fresh 5.7 MB download.
+  const hydratedAt = newestTimestamp()
+  let lastFetchedAt: number | undefined =
+    cache.size > 0 && hydratedAt !== undefined && hydratedAt <= now() && now() - hydratedAt < refreshIntervalMs
+      ? hydratedAt
+      : undefined
   // The time of the last FAILED full fetch, or undefined after a success.
   // Gates the failure cool-down so a failing upstream is not re-downloaded on
   // every list poll.
@@ -199,11 +204,18 @@ export function createWpiSource (config: WpiSourceConfig): PoiSource {
   // Aborts an in-flight download on plugin stop so a `close` cancels the
   // multi-megabyte fetch rather than letting it run to completion.
   const abortController = new AbortController()
-  // The list rows prebuilt once per successful fetch, so a poll bbox-filters raw
-  // primitives instead of rebuilding every port's summary each call. Rebuilt
-  // whole on each fetch; empty until the first fetch succeeds (a hydrated-only
-  // cache serves its offline rows through `buildStaleSummaries` instead).
+  // The list rows prebuilt once per successful fetch (or hydrated on startup
+  // when the persisted store is still inside the freshness window), so a poll
+  // bbox-filters raw primitives instead of rebuilding every port's summary.
   let summaryRows: PortSummaryRow[] = []
+  if (lastFetchedAt !== undefined) {
+    for (const port of cache.values()) {
+      const summary = toSummary(port)
+      if (summary !== null) {
+        summaryRows.push({ lat: summary.position.latitude, lon: summary.position.longitude, summary })
+      }
+    }
+  }
 
   // Filter the prebuilt rows to the viewport on raw primitives. The shared
   // bboxContainsPoint handles an antimeridian-crossing viewport (Fiji, the
@@ -348,14 +360,14 @@ export function createWpiSource (config: WpiSourceConfig): PoiSource {
       // upstream work, and a no-op must not record a detail success the
       // upstream has not earned.
       if (!inFailureCoolDown() && !datasetIsFresh()) {
-        await fetchDetailRecorded(status, WPI_SOURCE_ID, () => ensureFresh())
+        await fetchDetailRecorded(status, WPI_SOURCE_ID, () => ensureFresh(), abortController.signal)
         const refreshed = cache.get(id)
         if (refreshed !== undefined) {
           const view = toDetailView(refreshed)
           if (view !== null) return view
         }
       }
-      throw new Error(`No World Port Index port for "${id}"`)
+      throw createNotFoundError(`No World Port Index port for "${id}"`)
     },
     // The cache holds the whole loaded index, so this is the user-visible
     // "ports loaded" count on the status panel.

@@ -21,6 +21,7 @@ import { LNM_LAYER_PAGES, lnmFileKey, type LnmLayer } from './lnm-layers.js'
 import { renderLnmDetail } from './lnm-detail.js'
 import { buildLnmSections } from './lnm-sections.js'
 import { withListProvenance, type PoiSource } from '../poi-source.js'
+import { createNotFoundError } from '../../shared/errors.js'
 import type { Bbox, PoiDetailView, PoiSummary, Position } from '../../shared/types.js'
 import { shouldSkipOutsideUsWaters } from '../../shared/us-waters.js'
 import { openSeaMapMarkerUrl } from '../../shared/map-link.js'
@@ -167,7 +168,7 @@ export function createUscgLnmSource (config: UscgLnmSourceConfig): UscgLnmSource
     getDetails: async (id: string): Promise<PoiDetailView> => {
       const record = store.getById(id)
       if (record === undefined) {
-        throw new Error(`No LNM record for "${id}"`)
+        throw createNotFoundError(`No LNM record for "${id}"`)
       }
       const view: PoiDetailView = {
         name: record.name,

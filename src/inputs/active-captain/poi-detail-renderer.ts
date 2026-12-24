@@ -197,7 +197,7 @@ export function hasContact (details: PoiDetails): boolean {
     hasText(contact.phone) ||
     hasText(contact.afterHourContact) ||
     hasText(contact.email) ||
-    hasText(contact.website)
+    safeLinkUrl(contact.website) !== undefined
 }
 
 /** True when the amenity section is present and carries at least one definite value. */
@@ -228,6 +228,7 @@ export function hasMooring (details: PoiDetails): boolean {
   }
 
   return hasDefiniteAvailability(mooring) ||
+    mooring.isFree !== undefined ||
     isPositiveNumber(mooring.transient) ||
     isPositiveNumber(mooring.total) ||
     hasNotes(mooring.notes)

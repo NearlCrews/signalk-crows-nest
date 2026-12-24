@@ -75,7 +75,7 @@ export const uscgLnmInput: InputModule = {
     const { app, config, status, dataDir, getCurrentPosition } = context
     const client = createLnmClient()
     const store = createLnmStore(dataDir)
-    loadStoreInBackground(store, app, 'USCG LNM')
+    const ready = loadStoreInBackground(store, app, 'USCG LNM')
     const source: UscgLnmSource = createUscgLnmSource({
       client,
       store,
@@ -86,6 +86,6 @@ export const uscgLnmInput: InputModule = {
     // The scheduler owns the in-flight guard: a refresh pass that outruns the
     // configured window never lets the next tick start a concurrent refreshAll
     // that would race on the store writes.
-    return startRefreshScheduler({ source, app, name: 'USCG LNM', intervalMs })
+    return startRefreshScheduler({ source, app, name: 'USCG LNM', intervalMs, ready })
   }
 }

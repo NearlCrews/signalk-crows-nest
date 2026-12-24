@@ -56,6 +56,35 @@ const ARCGIS_HEADERS = { 'User-Agent': PLUGIN_USER_AGENT }
 interface ArcGisFeatureCollection<F> {
   features?: F[]
   exceededTransferLimit?: boolean
+  error?: { code?: unknown, message?: unknown }
+}
+
+/**
+ * Inspect a parsed ArcGIS JSON response for an HTTP 200 `{ error }` envelope.
+ * Esri ArcGIS Server reports many query, timeout, and spatial-reference
+ * failures as HTTP 200 OK with `{ error: { code, message } }` and no
+ * `features` array; treating that payload as `[]` would hide hazards behind a
+ * fresh tile for the full debounce window.
+ */
+function assertNoArcGisError (
+  json: unknown,
+  label: string,
+  context: string
+): asserts json is ArcGisFeatureCollection<unknown> {
+  if (typeof json !== 'object' || json === null) {
+    throw new Error(`${label} returned an unreadable response for ${context}`)
+  }
+  const error = (json as { error?: unknown }).error
+  if (error !== undefined && error !== null) {
+    const code = typeof (error as { code?: unknown }).code === 'number'
+      ? ` ${(error as { code: number }).code}`
+      : ''
+    const message = typeof (error as { message?: unknown }).message === 'string' &&
+      (error as { message: string }).message.trim().length > 0
+      ? (error as { message: string }).message.trim()
+      : 'upstream error'
+    throw new Error(`${label} error${code} for ${context}: ${message}`)
+  }
 }
 
 /** Feature fields ArcGIS commonly uses as a stable object identity. */
@@ -208,10 +237,14 @@ export async function arcgisPagedQuery<F> (query: ArcgisPagedQuery): Promise<F[]
   for (let page = 0; page < ARCGIS_MAX_PAGES; page++) {
     // requestText rejects immediately when signal is already aborted, so the
     // continuation does not need its own pre-fetch abort guard.
-    const json = await fetchJson(buildPageUrl(offset), label, signal) as ArcGisFeatureCollection<F>
-    const features = json.features ?? []
+    const raw = await fetchJson(buildPageUrl(offset), label, signal)
+    assertNoArcGisError(raw, label, context)
+    if (!Array.isArray(raw.features)) {
+      throw new Error(`${label} response missing GeoJSON features array for ${context}`)
+    }
+    const features = raw.features as F[]
     all.push(...features)
-    if (json.exceededTransferLimit !== true || features.length === 0) {
+    if (raw.exceededTransferLimit !== true || features.length === 0) {
       return all
     }
     offset += features.length
@@ -228,6 +261,10 @@ export async function arcgisQueryById<F> (
   label: string,
   signal?: AbortSignal
 ): Promise<F | undefined> {
-  const json = await fetchJson(url, label, signal) as ArcGisFeatureCollection<F>
-  return (json.features ?? [])[0]
+  const raw = await fetchJson(url, label, signal)
+  assertNoArcGisError(raw, label, 'by-id query')
+  if (!Array.isArray(raw.features)) {
+    throw new Error(`${label} by-id response missing GeoJSON features array`)
+  }
+  return (raw.features as F[])[0]
 }

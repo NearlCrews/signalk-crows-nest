@@ -16,14 +16,22 @@ import { metersFromFeet, metersFromFeetInches } from '../../shared/length.js'
 import { positiveFiniteNumber } from '../../shared/numbers.js'
 
 /**
- * Clearance tag keys in priority order. The first key that parses to a usable
- * height wins: a present-but-unparseable tag (a non-data placeholder like
- * `default`, or garbage) falls through to the next key. This is a safety
- * feature, so a real number on a lower-priority tag is preferred over treating
- * the bridge as unknown-clearance, which would silently suppress the warning.
+ * Primary seamark bridge clearance tags. Fixed bridges tag
+ * `seamark:bridge:clearance_height` (IHO S-57 VERCLR) while opening, bascule,
+ * swing, and lift bridges tag `seamark:bridge:clearance_height_closed` (VERCCL)
+ * and frequently omit the fixed tag. Both are checked and, when both parse,
+ * the smaller (more conservative) height wins for mast safety.
  */
-const CLEARANCE_TAG_KEYS: readonly string[] = [
+const PRIMARY_SEAMARK_CLEARANCE_KEYS: readonly string[] = [
   'seamark:bridge:clearance_height',
+  'seamark:bridge:clearance_height_closed'
+]
+
+/**
+ * Fallback generic OSM clearance tag keys in priority order when no seamark
+ * bridge clearance tag yields a usable height.
+ */
+const FALLBACK_CLEARANCE_TAG_KEYS: readonly string[] = [
   'maxheight',
   'maxheight:physical',
   'clearance'
@@ -77,13 +85,26 @@ function parseClearanceValue (raw: string): number | undefined {
 }
 
 /**
- * Read a bridge's vertical clearance from its OSM tags, in SI meters. Walks the
- * clearance tags in priority order and returns the first that parses to a
- * positive finite height, falling through any present-but-unparseable tag.
+ * Read a bridge's vertical clearance from its OSM tags, in SI meters. Checks
+ * both fixed (`seamark:bridge:clearance_height`) and closed-span movable
+ * (`seamark:bridge:clearance_height_closed`) seamark tags first, taking the
+ * smaller (more conservative) height when both parse. Falls back through
+ * generic OSM height tags when neither seamark tag yields a usable height.
  * Returns `undefined` when no clearance tag yields a usable height.
  */
 export function parseOsmClearanceMeters (tags: Record<string, string>): number | undefined {
-  for (const key of CLEARANCE_TAG_KEYS) {
+  let primaryMin: number | undefined
+  for (const key of PRIMARY_SEAMARK_CLEARANCE_KEYS) {
+    const raw = tags[key]
+    if (raw === undefined) continue
+    const meters = parseClearanceValue(raw)
+    if (meters !== undefined && (primaryMin === undefined || meters < primaryMin)) {
+      primaryMin = meters
+    }
+  }
+  if (primaryMin !== undefined) return primaryMin
+
+  for (const key of FALLBACK_CLEARANCE_TAG_KEYS) {
     const raw = tags[key]
     if (raw === undefined) continue
     const meters = parseClearanceValue(raw)

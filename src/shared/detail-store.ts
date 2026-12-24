@@ -149,8 +149,19 @@ function isStoreFile (value: unknown, version: number): value is StoreFile<unkno
   return (
     file.version === version &&
     typeof file.entries === 'object' &&
-    file.entries !== null
+    file.entries !== null &&
+    !Array.isArray(file.entries)
   )
+}
+
+/** Create a null-prototype entries map so prototype keys cannot pollute or collide. */
+function emptyEntries<V> (): Record<string, StoredEntry<V>> {
+  return Object.create(null) as Record<string, StoredEntry<V>>
+}
+
+/** True when `id` is a safe own key and not an Object.prototype accessor name. */
+function isSafeEntryKey (id: string): boolean {
+  return id !== '__proto__' && id !== 'constructor' && id !== 'prototype'
 }
 
 /** Create a persistent detail store for one source. */
@@ -168,7 +179,7 @@ export function createDetailStore<V> (options: DetailStoreOptions<V>): DetailSto
 
   // In-memory mirror of the on-disk store, kept current so each persist can
   // rewrite the whole file without re-reading it. Populated by load().
-  let entries: Record<string, StoredEntry<V>> = {}
+  let entries: Record<string, StoredEntry<V>> = emptyEntries<V>()
 
   // A pending debounced write, or undefined when no write is scheduled.
   let writeTimer: NodeJS.Timeout | undefined
@@ -189,7 +200,7 @@ export function createDetailStore<V> (options: DetailStoreOptions<V>): DetailSto
     if (ids.length <= maxEntries) {
       return
     }
-    ids.sort((a, b) => entries[a].timestamp - entries[b].timestamp)
+    ids.sort((a, b) => (entries[a]?.timestamp ?? 0) - (entries[b]?.timestamp ?? 0))
     for (const id of ids.slice(0, ids.length - maxEntries)) {
       delete entries[id]
     }
@@ -226,7 +237,7 @@ export function createDetailStore<V> (options: DetailStoreOptions<V>): DetailSto
 
   return {
     load: (): Readonly<Record<string, StoredEntry<V>>> => {
-      entries = {}
+      entries = emptyEntries<V>()
 
       let raw: string
       try {
@@ -251,18 +262,20 @@ export function createDetailStore<V> (options: DetailStoreOptions<V>): DetailSto
 
       const cutoff = Date.now() - retentionMs
       for (const [id, entry] of Object.entries(parsed.entries)) {
-        if (!isStoredEntry<V>(entry, isValue) || entry.timestamp < cutoff) {
-          // Malformed, or older than the retention window: drop it.
+        if (!isSafeEntryKey(id) || !isStoredEntry<V>(entry, isValue) || entry.timestamp < cutoff) {
+          // Malformed, unsafe key, or older than the retention window: drop it.
           continue
         }
         entries[id] = entry
       }
+      pruneToCap()
       // The mirror doubles as the result so hydration does not allocate a
       // second copy of up to MAX_POI_CACHE_ENTRIES entries at startup.
       return entries
     },
 
     persist: (id: string, value: V): void => {
+      if (!isSafeEntryKey(id)) return
       // A repeat of the value already stored is a no-op: the bbox-debounce
       // cache returns the same object references on every warm hit, so a
       // stationary viewport polling the same tile must not re-stamp every
@@ -284,9 +297,11 @@ export function createDetailStore<V> (options: DetailStoreOptions<V>): DetailSto
 
     replaceAll: (values: ReadonlyMap<string, V>): void => {
       const timestamp = Date.now()
-      entries = {}
+      entries = emptyEntries<V>()
       for (const [id, value] of values) {
-        entries[id] = { timestamp, value }
+        if (isSafeEntryKey(id)) {
+          entries[id] = { timestamp, value }
+        }
       }
       if (writeTimer === undefined) {
         writeTimer = setTimeout(flush, WRITE_DEBOUNCE_MS)
@@ -301,7 +316,7 @@ export function createDetailStore<V> (options: DetailStoreOptions<V>): DetailSto
         clearTimeout(writeTimer)
         writeTimer = undefined
       }
-      entries = {}
+      entries = emptyEntries<V>()
       try {
         rmSync(filePath, { force: true })
         // Also remove any `.tmp` sibling a failed rename may have left behind,

@@ -105,7 +105,12 @@ export function createCoopsClient (config: CoopsClientConfig = {}): CoopsClient 
       if (result.status !== 'ok') {
         return result
       }
-      const parsed = JSON.parse(result.body) as CoopsStationsResponse | null
+      let parsed: CoopsStationsResponse | null
+      try {
+        parsed = JSON.parse(result.body) as CoopsStationsResponse | null
+      } catch (error) {
+        return { status: 'error', message: `invalid JSON response: ${String(error)}` }
+      }
       const stations = parsed?.stations
       // The mdapi always answers with a stations array, empty when the family
       // holds nothing. Anything else is valid JSON in a shape this parser does

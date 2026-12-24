@@ -59,7 +59,7 @@ export const uscgLightListInput: InputModule = {
     const { app, config, status, dataDir, getCurrentPosition } = context
     const client = createLightListClient()
     const store = createLightListStore(dataDir)
-    loadStoreInBackground(store, app, 'USCG Light List')
+    const ready = loadStoreInBackground(store, app, 'USCG Light List')
     const source: UscgLightListSource = createUscgLightListSource({
       client,
       store,
@@ -72,6 +72,6 @@ export const uscgLightListInput: InputModule = {
     // than the configured window (some 120 conditional GETs against a slow NAVCEN,
     // fanned out four at a time) never lets the next tick start a concurrent
     // refreshAll that would race on store.upsertDistrict.
-    return startRefreshScheduler({ source, app, name: 'USCG Light List', intervalMs })
+    return startRefreshScheduler({ source, app, name: 'USCG Light List', intervalMs, ready })
   }
 }

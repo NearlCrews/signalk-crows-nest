@@ -98,8 +98,9 @@ export function humanizeStatus (raw: string): string {
   return raw
     .split('/')
     .map((token) => {
-      const key = token.trim().toUpperCase()
-      return STATUS_TOKENS[key] ?? token.trim()
+      const trimmed = token.trim()
+      const key = trimmed.toUpperCase()
+      return (Object.hasOwn(STATUS_TOKENS, key) ? STATUS_TOKENS[key] : undefined) ?? trimmed
     })
     .filter((phrase) => phrase.length > 0)
     .join('; ')
@@ -107,12 +108,12 @@ export function humanizeStatus (raw: string): string {
 
 /** Humanize a USCG color code, falling back to the raw code when unknown. */
 function humanizeColor (raw: string): string {
-  return COLOR_CODES[raw] ?? raw
+  return (Object.hasOwn(COLOR_CODES, raw) ? COLOR_CODES[raw] : undefined) ?? raw
 }
 
 /** Humanize a USCG structure code, falling back to the raw code when unknown. */
 function structureLabel (raw: string): string {
-  return STRUCTURE_CODES[raw] ?? raw
+  return (Object.hasOwn(STRUCTURE_CODES, raw) ? STRUCTURE_CODES[raw] : undefined) ?? raw
 }
 
 /**

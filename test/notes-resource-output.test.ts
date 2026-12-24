@@ -174,12 +174,23 @@ test('listResources surfaces the error and rethrows on a list failure', async ()
   assert.match(pluginErrors[0] ?? '', /boom/)
 })
 
-test('getResource returns the built note', async () => {
+test('getResource returns the built note with both name and title', async () => {
   const methods = startMethods({})
   const getResource = methods.getResource as (id: string, p?: string) => Promise<Record<string, unknown>>
   const note = await getResource('1')
   assert.equal(note.name, 'A')
+  assert.equal(note.title, 'A')
   assert.equal(note.url, 'https://activecaptain.garmin.com/en-US/pois/1')
+})
+
+test('listResources returns empty when query.href is supplied alongside a bbox', async () => {
+  const methods = startMethods({})
+  const listResources = methods.listResources as (q: object) => Promise<Record<string, unknown>>
+  const result = await listResources({
+    bbox: '0,0,1,1',
+    href: '/resources/waypoints/00000000-0000-0000-0000-000000000001'
+  })
+  assert.deepEqual(result, {})
 })
 
 test('getResource returns a property value for a property request', async () => {
@@ -189,10 +200,13 @@ test('getResource returns a property value for a property request', async () => 
   assert.equal(result.value, 'marina')
 })
 
-test('getResource rejects an unknown property', async () => {
+test('getResource rejects an unknown property with ENOENT', async () => {
   const methods = startMethods({})
   const getResource = methods.getResource as (id: string, p?: string) => Promise<Record<string, unknown>>
-  await assert.rejects(getResource('1', 'properties.nope'), /no property/)
+  await assert.rejects(
+    getResource('1', 'properties.nope'),
+    (error: Error & { code?: string }) => /no property/.test(error.message) && error.code === 'ENOENT'
+  )
 })
 
 test('getResource rejects cleanly when getDetails fails', async () => {

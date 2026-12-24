@@ -165,7 +165,12 @@ export function createLightListClient (
       if (result.status !== 'ok') {
         return result
       }
-      const collection = JSON.parse(result.body) as { features?: LightListFeature[] } | null
+      let collection: { features?: LightListFeature[] } | null
+      try {
+        collection = JSON.parse(result.body) as { features?: LightListFeature[] } | null
+      } catch (error) {
+        return { status: 'error', message: `invalid JSON response: ${String(error)}` }
+      }
       const features = collection?.features
       // A GeoJSON page always ships a features array, empty when the page
       // holds nothing. Anything else is valid JSON in a shape this parser does

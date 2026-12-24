@@ -18,6 +18,7 @@ import {
   DEFAULT_DETAIL_STORE_RETENTION_MINUTES,
   type DetailStore
 } from '../../shared/detail-store.js'
+import { isValidLatitude, isValidLongitude } from '../../shared/numbers.js'
 import type { PoiDetails } from './active-captain-types.js'
 
 /** Name of the JSON file the store persists to inside the data directory. */
@@ -50,11 +51,14 @@ function isPoiDetails (value: unknown): value is PoiDetails {
     return false
   }
   const fields = poi as Record<string, unknown>
+  const location = fields.mapLocation as { latitude?: unknown, longitude?: unknown } | null
   return (
     typeof fields.poiType === 'string' &&
     typeof fields.name === 'string' &&
-    typeof fields.mapLocation === 'object' &&
-    fields.mapLocation !== null
+    typeof location === 'object' &&
+    location !== null &&
+    isValidLatitude(location.latitude) &&
+    isValidLongitude(location.longitude)
   )
 }
 

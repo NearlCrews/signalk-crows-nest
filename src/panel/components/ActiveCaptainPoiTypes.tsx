@@ -4,17 +4,23 @@
  * appears when nothing is selected because chart notes stop while enabled
  * safety alerts continue to request the types they require.
  *
- * Each group is a shared `CheckboxGroup`; the outer `FieldGroup` carries the
- * select-all box in its legend row because the shared group's own select-all
- * covers one group, and here the operator selects across all four.
+ * Each group is a shared `CheckboxGroup` bridged to the plugin's per-flag
+ * boolean config through `toCheckboxGroupValue` and `applyCheckboxGroupValue`;
+ * the outer `FieldGroup` carries the select-all box in its legend row because
+ * the shared group's own select-all covers one group, and here the operator
+ * selects across all four.
  */
 
 import type * as React from 'react'
 import { useId } from 'react'
 import { Checkbox, FieldGroup, StatusIndicator } from 'signalk-nearlcrews-ui'
-import { CheckboxGroup } from 'signalk-nearlcrews-ui/composites'
+import {
+  applyCheckboxGroupValue,
+  CheckboxGroup,
+  toCheckboxGroupValue,
+  type CheckboxGroupOption
+} from 'signalk-nearlcrews-ui/composites'
 import { ACTIVE_CAPTAIN_POI_TYPE_GROUPS } from '../active-captain-poi-types.js'
-import { applySelectedValues, selectedValues, type ValueToggle } from '../checkbox-group-value.js'
 import { selectAllState, selectAllTarget } from '../select-all-state.js'
 import type { PluginConfig, PoiTypeFlag } from '../../shared/types.js'
 
@@ -31,39 +37,30 @@ interface Props {
 
 /** The grouped ActiveCaptain POI-type checkboxes shown in the configuration panel. */
 export default function ActiveCaptainPoiTypes ({ config, onToggle, onSetAll }: Props): React.ReactElement {
-  const groups = ACTIVE_CAPTAIN_POI_TYPE_GROUPS.map((group) => ({
-    title: group.title,
-    toggles: group.options.map((option): ValueToggle<PoiTypeFlag> => ({
-      value: option.flag,
-      label: option.label,
-      checked: config[option.flag] === true,
-      onChange: (checked) => onToggle(option.flag, checked)
-    }))
-  }))
-  const totalCount = groups.reduce((count, group) => count + group.toggles.length, 0)
-  const selectedCount = groups.reduce(
-    (count, group) => count + selectedValues(group.toggles).length,
-    0
-  )
+  const flags: Partial<Record<PoiTypeFlag, boolean>> = {}
+  const groups = ACTIVE_CAPTAIN_POI_TYPE_GROUPS.map((group) => {
+    const options: Array<CheckboxGroupOption<PoiTypeFlag>> = group.options.map((option) => {
+      flags[option.flag] = config[option.flag] === true
+      return { value: option.flag, label: option.label }
+    })
+    return {
+      title: group.title,
+      options,
+      value: toCheckboxGroupValue(flags, options)
+    }
+  })
+  const totalCount = groups.reduce((count, group) => count + group.options.length, 0)
+  const selectedCount = groups.reduce((count, group) => count + group.value.length, 0)
   const selectAll = selectAllState(selectedCount, totalCount)
   // The outer fieldset points at the warning while it shows, the way each
-  // inner CheckboxGroup points at its own empty-selection warning. Without it
-  // the only group whose warning was not part of its own description was the
-  // one covering all four.
+  // inner CheckboxGroup points at its own empty-selection warning.
   const warningId = useId()
-  // Named once: the description link and the warning body are the same
-  // condition, and writing it twice lets them drift into pointing at an id
-  // that renders nothing.
   const nothingSelected = selectedCount === 0
 
-  // The whole selector lives inside one outer `Import layers` fieldset so
-  // the ActiveCaptain card carries the same bordered "layers" container
-  // every other source card uses (Feature groups for OpenSeaMap, Import
-  // layers for NOAA ENC). The four group fieldsets sit inside it.
   return (
     <FieldGroup
       legend='Import layers'
-      aria-describedby={nothingSelected ? warningId : undefined}
+      groupDescribedBy={nothingSelected ? warningId : undefined}
       actions={
         <Checkbox
           label='All types'
@@ -77,9 +74,17 @@ export default function ActiveCaptainPoiTypes ({ config, onToggle, onSetAll }: P
         <CheckboxGroup
           key={group.title}
           legend={group.title}
-          options={group.toggles}
-          value={selectedValues(group.toggles)}
-          onValueChange={(values) => applySelectedValues(group.toggles, values)}
+          options={group.options}
+          value={group.value}
+          onValueChange={(nextValues) => {
+            const nextFlags = applyCheckboxGroupValue(nextValues, group.options)
+            for (const option of group.options) {
+              const checked = nextFlags[option.value] === true
+              if (checked !== (config[option.value] === true)) {
+                onToggle(option.value, checked)
+              }
+            }
+          }}
         />
       ))}
       {/* One announcing indicator, mounted before the warning arrives so the
