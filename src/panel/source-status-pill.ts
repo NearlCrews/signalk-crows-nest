@@ -7,6 +7,7 @@
  * tests target the node tsconfig).
  */
 
+import { formatCount } from 'signalk-nearlcrews-ui'
 import { capitalizeFirst } from '../shared/strings.js'
 import type { SourceStatus } from '../status/status-types.js'
 
@@ -97,8 +98,6 @@ export function pillContent (status: SourceStatus, variant: PillVariant): PillCo
   // chart simply hasn't zoomed to anywhere with markers yet. The pill
   // says "ok"; the "N POIs in last fetch, M minutes ago" sentence shows
   // once the card is expanded.
-  const detail = fetch.poiCount === 1
-    ? '1 POI in last fetch'
-    : `${fetch.poiCount} POIs in last fetch`
+  const detail = `${formatCount(fetch.poiCount, 'POI')} in last fetch`
   return { label: 'Healthy', detail, since: fetch.at }
 }

@@ -26,29 +26,17 @@ import {
   Cluster,
   FreshnessNote,
   RelativeAge,
+  resolveReachability,
   Section,
   Stack,
   StatusIndicator,
   Text,
-  type StatusTone,
   usePollFreshness
 } from 'signalk-nearlcrews-ui'
 import { Table, TableCell, TableHeaderCell } from 'signalk-nearlcrews-ui/composites'
 import { STATUS_STALE_AFTER_MS } from '../hooks/use-status.js'
 import { sourceDisplayName } from '../source-names.js'
 import type { SourceStatus, StatusError, StatusSnapshot } from '../../status/status-types.js'
-
-/**
- * Map the tri-state apiReachable flag to a status tone and label. Each label
- * is capitalized and names the source's state rather than its severity: the
- * tone already contributes "Success" or "Error" to the accessible name, so a
- * label that repeated it would read as a stutter.
- */
-function apiState (reachable: boolean | null): { tone: StatusTone, label: string } {
-  if (reachable === true) return { tone: 'success', label: 'Reachable' }
-  if (reachable === false) return { tone: 'danger', label: 'Unreachable' }
-  return { tone: 'neutral', label: 'Not yet contacted' }
-}
 
 /**
  * The per-source health table. Two columns keep it inside a 320 pixel panel
@@ -66,7 +54,7 @@ function SourceTable ({ sources }: { sources: SourceStatus[] }): React.ReactElem
       </thead>
       <tbody>
         {sources.map((source) => {
-          const api = apiState(source.apiReachable)
+          const api = resolveReachability(source.apiReachable)
           return (
             <tr key={source.source}>
               <TableHeaderCell scope='row'>{source.name}</TableHeaderCell>

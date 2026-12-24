@@ -119,7 +119,6 @@ export default function DataSourceCard ({
       id={sourceCardDomId(cardId)}
       title={name}
       headingLevel={3}
-      landmark={false}
       triggerRef={(node) => {
         triggerRefs.current[cardId] = node
       }}

@@ -15,7 +15,7 @@ interface Props {
 /** Wraps a source card's tuning fields in the shared Advanced section. */
 export default function SourceAdvanced ({ children }: Props): React.ReactElement {
   return (
-    <CollapsibleSection title='Advanced' headingLevel={4} landmark={false}>
+    <CollapsibleSection title='Advanced' headingLevel={4}>
       <Stack gap={3}>{children}</Stack>
     </CollapsibleSection>
   )

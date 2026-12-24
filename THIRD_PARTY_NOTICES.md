@@ -1,6 +1,6 @@
 # Third-party notices
 
-<!-- generated-for-signalk-nearlcrews-ui:0.14.2 -->
+<!-- generated-for-signalk-nearlcrews-ui:0.15.0 -->
 
 The configuration panel is a Module Federation remote, so the packages below are bundled into `public/*.js` and redistributed with this plugin. Their licenses follow. Regenerate with `npm run licenses` after any change to the panel dependency tree.
 
@@ -248,7 +248,7 @@ Apache License
 
 ## signalk-nearlcrews-ui
 
-Version: 0.14.2
+Version: 0.15.0
 
 License: Apache-2.0
 
@@ -447,7 +447,7 @@ Apache License
 
 ## webpack
 
-Version: 5.113.0
+Version: 5.114.3
 
 License: MIT
 

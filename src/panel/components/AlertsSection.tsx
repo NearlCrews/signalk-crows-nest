@@ -19,12 +19,11 @@
 import type * as React from 'react'
 import { memo } from 'react'
 import type { Dispatch } from 'react'
-import { CollapsibleSection, Stack } from 'signalk-nearlcrews-ui'
+import { CollapsibleSection, joinList, Stack } from 'signalk-nearlcrews-ui'
 import type { ConfigAction } from '../config-reducer.js'
 import { DEFAULT_PROXIMITY_ALARM_RADIUS_METERS } from '../../shared/proximity-radius.js'
 import { DEFAULT_ROUTE_CORRIDOR_WIDTH_METERS } from '../../shared/route-corridor.js'
 import { DEFAULT_CLEARANCE_MARGIN_METERS, NO_FALLBACK_AIR_DRAFT_METERS } from '../../shared/bridge-clearance.js'
-import { joinWords } from '../../shared/strings.js'
 import type { PluginConfig } from '../../shared/types.js'
 import ProximityAlarmFields from './ProximityAlarmFields.js'
 import RouteHazardScanFields from './RouteHazardScanFields.js'
@@ -42,7 +41,7 @@ function alertsSummary (state: PluginConfig): string {
   if (state.enableRouteHazardScan === true) armed.push('route corridor')
   if (state.enableBridgeAirDraftCheck === true) armed.push('bridge air draft')
   if (armed.length === 0) return 'No alarms enabled'
-  return `${joinWords(armed)} ${armed.length === 1 ? 'alarm' : 'alarms'} enabled`
+  return `${joinList(armed)} ${armed.length === 1 ? 'alarm' : 'alarms'} enabled`
 }
 
 /**
