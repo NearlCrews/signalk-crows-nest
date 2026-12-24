@@ -27,6 +27,14 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The USCG Light List input imports every aid again. The Coast Guard has
+  doubled the number of files it splits the list into, and the plugin still
+  read only the first 61 of 120, which left out about 27,500 of 57,900 aids,
+  every one in San Francisco Bay among them. The plugin now finds the last file
+  of each district by itself. The missing aids arrive with the first refresh
+  after the update.
+- An aid that moves from one Light List file to another no longer disappears
+  until the next change to the list.
 - Route hazard alerts now include the estimated time of arrival. The speed over
   ground was read in a shape the server never returns, so the ETA was always
   left out.

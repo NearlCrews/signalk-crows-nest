@@ -63,8 +63,8 @@ test('the notice and discrepancy layers are covered, and the corrected files are
 
 test('LNM_LAYER_PAGES flattens every pinned (layer, page) file exactly once', () => {
   // The exact per-layer page arrays, probed against live NAVCEN on
-  // 2026-07-27: all eleven pinned files answer 200 and every
-  // one-past-the-end page answers 404. Asserting the arrays per layer, not
+  // 2026-12-24: all eleven pinned files are rewritten daily, and any page past
+  // them is a leftover from an older export. Asserting the arrays per layer, not
   // just the flattened total, catches an edit that shortens one layer while
   // lengthening another and keeps the total constant.
   const expectedPages: Record<string, number[]> = {

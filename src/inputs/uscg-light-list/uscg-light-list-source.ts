@@ -8,9 +8,8 @@
  * keeps its already-loaded index but issues no refresh against NAVCEN until
  * it returns.
  *
- * The (district, page) pairs are pinned here from the NAVCEN MSI index, so
- * a refresh iterates the exact set the upstream publishes rather than
- * probing for valid pages.
+ * The districts are pinned here, but not their pages: a refresh follows each
+ * district from page 1 until NAVCEN has no more.
  */
 
 import type { LightListClient } from './light-list-client.js'
@@ -32,40 +31,61 @@ import { USCG_LIGHT_LIST_SOURCE_ID } from '../../shared/source-ids.js'
 const ATTRIBUTION = '© USCG (US Government public domain)'
 
 /**
- * The 61 (district, page) pairs the NAVCEN MSI feed publishes, pinned from a
- * direct probe of every district (each publishes pages 1..max as contiguous
- * `lightListD{NN}_{n}.geojson` files). A district can publish up to fifteen
- * pages of light-list records. The set is near-static but does drift with
- * NAVCEN's publication cycle (District 8 contracted from eleven pages to ten
- * in July 2026), so the pairs are pinned here rather than discovered at
- * runtime; the coverage is locked by a test in
- * `test/uscg-light-list-source.test.ts`, so tracking a NAVCEN expansion or
- * contraction is a deliberate table edit, not silent drift. `refreshAll`
- * prunes store pages that leave this table, so a retired page's records do
- * not linger in the index.
+ * The districts NAVCEN publishes, each with the page count it had when last
+ * probed (December 2026). Every district is a run of `lightListD{NN}_{n}.geojson`
+ * files starting at page 1.
+ *
+ * The count is a floor, not a limit: it only says how far to keep requesting
+ * after a failed page. The refresh finds the real end of each district, because
+ * the count moves without notice. NAVCEN has halved its page size, which doubled
+ * the count, and a fixed table then dropped half of the list with every request
+ * still answering 200.
  */
-export const DISTRICT_PAGES: ReadonlyArray<readonly [string, number]> = [
-  ['D01', 1], ['D01', 2], ['D01', 3], ['D01', 4], ['D01', 5],
-  ['D01', 6], ['D01', 7], ['D01', 8], ['D01', 9], ['D01', 10],
-  ['D02', 1], ['D02', 2], ['D02', 3], ['D02', 4],
-  ['D05', 1], ['D05', 2], ['D05', 3], ['D05', 4], ['D05', 5],
-  ['D05', 6], ['D05', 7], ['D05', 8], ['D05', 9],
-  ['D07', 1], ['D07', 2], ['D07', 3], ['D07', 4], ['D07', 5],
-  ['D07', 6], ['D07', 7], ['D07', 8], ['D07', 9], ['D07', 10],
-  ['D07', 11], ['D07', 12], ['D07', 13], ['D07', 14], ['D07', 15],
-  ['D08', 1], ['D08', 2], ['D08', 3], ['D08', 4], ['D08', 5],
-  ['D08', 6], ['D08', 7], ['D08', 8], ['D08', 9], ['D08', 10],
-  ['D09', 1], ['D09', 2], ['D09', 3], ['D09', 4], ['D09', 5],
-  ['D11', 1], ['D11', 2],
-  ['D13', 1], ['D13', 2], ['D13', 3],
-  ['D14', 1],
-  ['D17', 1], ['D17', 2]
+export const DISTRICTS: ReadonlyArray<readonly [string, number]> = [
+  ['D01', 19], ['D02', 8], ['D05', 18], ['D07', 29], ['D08', 20],
+  ['D09', 10], ['D11', 4], ['D13', 6], ['D14', 2], ['D17', 4]
 ]
 
-/** The pinned pairs as store keys, for pruning pages that leave the table. */
-const PINNED_KEYS: ReadonlySet<string> = new Set(
-  DISTRICT_PAGES.map(([district, page]) => `${district}_${page}`)
-)
+/**
+ * How many absent pages in a row end a district. One alone may be a page caught
+ * while NAVCEN rewrites it, and must not retire the pages after it.
+ */
+const ABSENT_PAGES_AT_END = 2
+
+/** Backstop on one district, should an upstream never report a missing page. */
+const MAX_DISTRICT_PAGES = 100
+
+/** What requesting one page came to. */
+type PageOutcome =
+  | { status: 'published', llnrs: readonly number[], ingested: number }
+  | { status: 'absent', message: string }
+  | { status: 'failed', message: string }
+
+/** What refreshing one district came to. */
+interface DistrictOutcome {
+  /** Pages up to the end of the district, or up to where the refresh gave up. */
+  pages: number
+  /** Records ingested from pages that changed. */
+  ingested: number
+  /** One description per failed page. */
+  failures: string[]
+}
+
+/** Split a store key such as `D01_10` into its district and page number. */
+function parseKey (key: string): [district: string, page: number] {
+  const [district = '', page = ''] = key.split('_')
+  return [district, Number(page)]
+}
+
+/**
+ * Whether a page mostly repeats records that earlier pages of its district have
+ * already supplied. NAVCEN's pages do not overlap, but it leaves files behind
+ * when an export shrinks, and those still answer 200 with outdated aids.
+ */
+function repeatsEarlierPages (llnrs: readonly number[], seen: ReadonlySet<number>): boolean {
+  const repeated = llnrs.reduce((count, llnr) => seen.has(llnr) ? count + 1 : count, 0)
+  return repeated * 2 > llnrs.length
+}
 
 /** Dependencies for {@link createUscgLightListSource}. */
 export interface UscgLightListSourceConfig {
@@ -92,15 +112,14 @@ export interface UscgLightListSourceConfig {
  * the registry sees the source as a plain `PoiSource`.
  */
 export interface UscgLightListSource extends PoiSource {
-  /** Run one refresh pass across every (district, page) pair. */
+  /** Run one refresh pass across every page of every district. */
   refreshAll: (signal?: AbortSignal) => Promise<void>
 }
 
 /**
- * Concurrency cap for the parallel NAVCEN refresh: four in-flight conditional
- * GETs at once is well-mannered against a CDN-fronted static-file feed and
- * collapses the 61-page refresh into a few concurrent waves rather than one
- * long sequential walk.
+ * Concurrency cap for the parallel NAVCEN refresh, in districts. Each district's
+ * pages are requested in order, so this is also the number of conditional GETs in
+ * flight: four is well-mannered against a CDN-fronted static-file feed.
  */
 const REFRESH_CONCURRENCY = 4
 
@@ -110,70 +129,121 @@ export function createUscgLightListSource (
 ): UscgLightListSource {
   const { client, store, minimumYear, status, getCurrentPosition } = config
 
+  /** Drop every stored page that `keep` rejects. */
+  function pruneStoredPages (keep: (district: string, page: number) => boolean): void {
+    const keys = Object.keys(store.snapshot().districts)
+    store.pruneDistricts(new Set(keys.filter((key) => keep(...parseKey(key)))))
+  }
+
   /**
-   * Refresh one (district, page). Reports the record count a 200 ingested (a
-   * 304 ingests nothing) and a failure description instead of recording onto
-   * the status itself, so the pass can aggregate: per-page error recording
+   * Refresh one (district, page). `seen` holds the records earlier pages of the
+   * district supplied in this pass. Failures are returned rather than recorded
+   * onto the status, so the pass can aggregate: per-page error recording
    * flooded the small capped recent-errors list during a NAVCEN outage and
    * hid every other source's failures.
    */
   async function refreshOnePage (
-    district: string, page: number, signal?: AbortSignal
-  ): Promise<{ ingested: number, failure?: string }> {
-    const key = `${district}_${page}`
-    const previous = store.snapshot().districts[key]
+    district: string, page: number, seen: ReadonlySet<number>, signal?: AbortSignal
+  ): Promise<PageOutcome> {
+    const previous = store.snapshot().districts[`${district}_${page}`]
     const previousHeaders = previous !== undefined
       ? { lastModified: previous.lastModified, etag: previous.etag }
       : undefined
-    const result = await client.downloadDistrict(district, page, previousHeaders, signal)
-    if (result.status === 'ok') {
-      store.upsertDistrict(district, page, result.records, result.headers)
-      return { ingested: result.records.length }
+    try {
+      const result = await client.downloadDistrict(district, page, previousHeaders, signal)
+      if (result.status === 'missing') return { status: 'absent', message: 'not published' }
+      if (result.status === 'error') return { status: 'failed', message: result.message }
+      const llnrs = result.status === 'ok'
+        ? result.records.map((record) => record.llnr)
+        : previous?.llnrs ?? []
+      if (repeatsEarlierPages(llnrs, seen)) {
+        return { status: 'absent', message: 'repeats earlier pages' }
+      }
+      if (result.status === 'ok') {
+        store.upsertDistrict(district, page, result.records, result.headers)
+      }
+      return { status: 'published', llnrs, ingested: result.status === 'ok' ? llnrs.length : 0 }
+    } catch (error) {
+      if (signal?.aborted === true) throw error
+      return { status: 'failed', message: String(error) }
     }
-    if (result.status === 'error') {
-      return { ingested: 0, failure: `${key}: ${result.message}` }
+  }
+
+  /**
+   * Refresh one district page by page until it ends, then drop any stored page
+   * past the end. A failed page is neither the end nor a reason to stop short of
+   * the pages known to exist, but nothing past those is requested after one, so
+   * an outage costs a bounded number of requests.
+   */
+  async function refreshDistrict (
+    district: string, expectedPages: number, signal?: AbortSignal
+  ): Promise<DistrictOutcome> {
+    const storedPages = Object.keys(store.snapshot().districts)
+      .map(parseKey)
+      .filter(([storedDistrict]) => storedDistrict === district)
+      .map(([, page]) => page)
+    const knownPages = Math.max(expectedPages, ...storedPages)
+    const seen = new Set<number>()
+    const failures: string[] = []
+    let ingested = 0
+    let absent: string[] = []
+    for (let page = 1; page <= MAX_DISTRICT_PAGES; page++) {
+      const outcome = await refreshOnePage(district, page, seen, signal)
+      if (outcome.status === 'absent') {
+        absent.push(`${district}_${page}: ${outcome.message}`)
+        if (absent.length < ABSENT_PAGES_AT_END) continue
+        const lastPage = page - absent.length
+        if (lastPage === 0) {
+          // A whole district does not retire overnight, so keep what is stored.
+          return { pages: 1, ingested, failures: absent.slice(0, 1) }
+        }
+        pruneStoredPages((storedDistrict, storedPage) =>
+          storedDistrict !== district || storedPage <= lastPage)
+        return { pages: lastPage, ingested, failures }
+      }
+      // The district goes on, so an absent page before this one is a gap.
+      failures.push(...absent)
+      absent = []
+      if (outcome.status === 'failed') {
+        failures.push(`${district}_${page}: ${outcome.message}`)
+        if (page >= knownPages) return { pages: page, ingested, failures }
+        continue
+      }
+      ingested += outcome.ingested
+      for (const llnr of outcome.llnrs) seen.add(llnr)
     }
-    return { ingested: 0 }
+    return { pages: MAX_DISTRICT_PAGES, ingested, failures }
   }
 
   async function refreshAll (signal?: AbortSignal): Promise<void> {
-    // Drop store pages that left the pinned table (a NAVCEN contraction), so
-    // a retired page's records stop serving. Runs before the US-waters gate:
+    // Drop districts NAVCEN no longer publishes. Runs before the US-waters gate:
     // it is a local operation with no outbound HTTP, and stale aids should
     // disappear regardless of where the vessel is.
-    store.pruneDistricts(PINNED_KEYS)
+    pruneStoredPages((district) => DISTRICTS.some(([published]) => published === district))
     if (shouldSkipOutsideUsWaters(getCurrentPosition, status, USCG_LIGHT_LIST_SOURCE_ID)) {
       return
     }
-    // Concurrency-capped fan-out: a small worker pool pulls (district, page)
-    // pairs off the shared cursor until the table is drained. Per-page
-    // failures are collected and do not abort the rest of the pass.
-    const outcomes = await mapWithConcurrency(DISTRICT_PAGES, REFRESH_CONCURRENCY, async ([district, page]) => {
-      try {
-        return await refreshOnePage(district, page, signal)
-      } catch (error) {
-        if (signal?.aborted === true) throw error
-        return { ingested: 0, failure: `${district}_${page}: ${String(error)}` }
-      }
-    }, signal)
-    const failures = outcomes
-      .map((outcome) => outcome.failure)
-      .filter((failure): failure is string => failure !== undefined)
+    // Concurrency-capped fan-out: a small worker pool pulls districts off the
+    // shared cursor until the table is drained. Per-page failures are collected
+    // and do not abort the rest of the pass.
+    const outcomes = await mapWithConcurrency(DISTRICTS, REFRESH_CONCURRENCY,
+      async ([district, expectedPages]) => await refreshDistrict(district, expectedPages, signal), signal)
+    const failures = outcomes.flatMap((outcome) => outcome.failures)
     if (failures.length > 0) {
       // One aggregated error per pass, so a NAVCEN-wide outage occupies one
       // slot in the capped recent-errors list rather than all of them.
+      const pages = outcomes.reduce((sum, outcome) => sum + outcome.pages, 0)
       status.recordError(
         USCG_LIGHT_LIST_SOURCE_ID,
-        `Refresh failed for ${failures.length} of ${DISTRICT_PAGES.length} pages (first: ${failures[0]})`
+        `Refresh failed for ${failures.length} of ${pages} pages (first: ${failures[0]})`
       )
     }
     // The store no-ops this flush if the run has been closed mid-refresh, so a
     // torn-down run cannot write over a freshly started one at the same dir.
     await store.flush()
-    // The empty-table guard keeps a vacuous pass from recording a reachable
-    // fetch that issued no HTTP; the count reports what this pass actually
-    // ingested (0 when every page answered 304), never the on-disk index size.
-    if (outcomes.length > 0 && failures.length === 0) {
+    // The count reports what this pass actually ingested (0 when every page
+    // answered 304), never the on-disk index size.
+    if (failures.length === 0) {
       status.recordListFetch(
         USCG_LIGHT_LIST_SOURCE_ID,
         outcomes.reduce((sum, outcome) => sum + outcome.ingested, 0)

@@ -74,6 +74,40 @@ test('store replaces a district on re-upsert (no record bleed)', async () => {
   }
 })
 
+test('a record that moves to an earlier page survives the refresh of its former page', async () => {
+  // Retiring one aid shifts every later aid back by one, so the first aid of a
+  // page becomes the last aid of the page before it.
+  const dir = await mkdtemp(join(tmpdir(), 'll-store-'))
+  try {
+    const store = createLightListStore(dir)
+    await store.load()
+    store.upsertDistrict('D01', 1, [sampleRecord(100), sampleRecord(101)], {})
+    store.upsertDistrict('D01', 2, [sampleRecord(102), sampleRecord(103)], {})
+    store.upsertDistrict('D01', 1, [sampleRecord(100), sampleRecord(102)], {})
+    store.upsertDistrict('D01', 2, [sampleRecord(103)], {})
+    await store.flush()
+    const reloaded = await createLightListStore(dir).load()
+    assert.deepEqual(Object.keys(reloaded.records), ['100', '102', '103'])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a record that moved off a retired page survives the prune of that page', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'll-store-'))
+  try {
+    const store = createLightListStore(dir)
+    await store.load()
+    store.upsertDistrict('D01', 1, [sampleRecord(100)], {})
+    store.upsertDistrict('D01', 2, [sampleRecord(101)], {})
+    store.upsertDistrict('D01', 1, [sampleRecord(100), sampleRecord(101)], {})
+    store.pruneDistricts(new Set(['D01_1']))
+    assert.equal(store.recordCount(), 2)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('store keeps records from other districts when one district is re-upserted', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'll-store-'))
   try {

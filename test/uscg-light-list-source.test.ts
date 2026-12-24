@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   createUscgLightListSource,
-  DISTRICT_PAGES
+  DISTRICTS
 } from '../src/inputs/uscg-light-list/uscg-light-list-source.js'
 import { USCG_LIGHT_LIST_SOURCE_ID } from '../src/shared/source-ids.js'
 import { createLightListStore } from '../src/inputs/uscg-light-list/light-list-store.js'
@@ -27,11 +27,41 @@ import type { LightListStore } from '../src/inputs/uscg-light-list/light-list-st
 import type { LightListRecord } from '../src/inputs/uscg-light-list/light-list-types.js'
 import { createStubStatus } from './helpers.js'
 
-/** A fake client that defaults to "not-modified" for every download. */
-function fakeClient (): LightListClient {
+/** The page count the source expects for one district. */
+function expectedPages (district: string): number {
+  const entry = DISTRICTS.find(([id]) => id === district)
+  assert.ok(entry !== undefined, `${district} is a published district`)
+  return entry[1]
+}
+
+/** Every page the source expects, across all districts. */
+const EXPECTED_TOTAL = DISTRICTS.reduce((sum, [, pages]) => sum + pages, 0)
+
+/**
+ * A fake NAVCEN that publishes `pages[district]` pages (the expected count when
+ * omitted), answers each with `page`, and reports every later page as missing.
+ */
+function publishingClient (
+  pages: Record<string, number> = {},
+  page: (district: string, page: number) => DownloadResult = () => ({ status: 'not-modified' })
+): { client: LightListClient, requested: string[] } {
+  const requested: string[] = []
   return {
-    downloadDistrict: async (): Promise<DownloadResult> => ({ status: 'not-modified' })
+    requested,
+    client: {
+      downloadDistrict: async (district, number): Promise<DownloadResult> => {
+        requested.push(`${district}_${number}`)
+        return number <= (pages[district] ?? expectedPages(district))
+          ? page(district, number)
+          : { status: 'missing' }
+      }
+    }
   }
+}
+
+/** A fake client that answers "not-modified" for every published page. */
+function fakeClient (): LightListClient {
+  return publishingClient().client
 }
 
 function sampleRecord (overrides: Partial<LightListRecord> = {}): LightListRecord {
@@ -233,34 +263,129 @@ test('refreshAll skips outbound HTTP when the vessel is outside US waters', asyn
   }
 })
 
-test('refreshAll iterates every district page when the vessel is in US waters', async () => {
+test('refreshAll requests every expected page when the vessel is in US waters', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'll-src-'))
   try {
     const store = createLightListStore(dir)
     await store.load()
-    const { status } = createStubStatus()
-    let calls = 0
-    const client: LightListClient = {
-      downloadDistrict: async (): Promise<DownloadResult> => {
-        calls++
-        return { status: 'not-modified' }
-      }
+    const { client, requested } = publishingClient()
+    const source = createUscgLightListSource({
+      client,
+      store,
+      minimumYear: 0,
+      status: createStubStatus().status,
+      // Boston Harbor.
+      getCurrentPosition: () => ({ latitude: 42.36, longitude: -71.05 })
+    })
+    await source.refreshAll()
+    for (const [district, pages] of DISTRICTS) {
+      // Two pages past the last one confirm that the district ends there.
+      const expected = Array.from({ length: pages + 2 }, (_unused, index) => `${district}_${index + 1}`)
+      assert.deepEqual(requested.filter((key) => key.startsWith(`${district}_`)), expected)
     }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('refreshAll follows a district past its expected page count', async () => {
+  // NAVCEN halved its page size, which doubled the page count, and a fixed
+  // page table then dropped every aid past the old last page.
+  const dir = await mkdtemp(join(tmpdir(), 'll-grow-'))
+  try {
+    const store = createLightListStore(dir)
+    await store.load()
+    const grown = expectedPages('D11') + 3
+    const { client } = publishingClient({ D11: grown }, (district, page) => district === 'D11'
+      ? { status: 'ok', records: [sampleRecord({ llnr: page, district })], headers: {} }
+      : { status: 'not-modified' })
+    const { events, status } = createStubStatus()
     const source = createUscgLightListSource({
       client,
       store,
       minimumYear: 0,
       status,
-      // Boston Harbor.
       getCurrentPosition: () => ({ latitude: 42.36, longitude: -71.05 })
     })
     await source.refreshAll()
-    // The source pins DISTRICT_PAGES exactly: a regression that shrank or
-    // grew the table would change the iteration count, which a generous
-    // upper bound would silently miss. Import the table and assert the
-    // exact count instead.
-    assert.equal(calls, DISTRICT_PAGES.length,
-      'refreshAll iterates every pinned (district, page) pair exactly once')
+    assert.equal(store.recordCount(), grown, 'every published page is ingested')
+    assert.ok(events.includes(`list:${USCG_LIGHT_LIST_SOURCE_ID}:${grown}`),
+      'the pages past the end are not failures')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('files left behind by a larger export are not read as further pages', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'll-left-'))
+  try {
+    const store = createLightListStore(dir)
+    await store.load()
+    store.upsertDistrict('D11', 3, [sampleRecord({ llnr: 99, district: 'D11' })], {})
+    // Pages 1 and 2 are the live export. Pages 3 and 4 are older files that
+    // repeat it, and one still carries a retired aid.
+    const files = [[1, 2, 3], [4, 5, 6], [2, 3, 99], [4, 5, 6]]
+    const { client } = publishingClient({ D11: files.length }, (district, page) => district === 'D11'
+      ? { status: 'ok', records: (files[page - 1] ?? []).map((llnr) => sampleRecord({ llnr, district })), headers: {} }
+      : { status: 'not-modified' })
+    const { events, status } = createStubStatus()
+    const source = createUscgLightListSource({
+      client,
+      store,
+      minimumYear: 0,
+      status,
+      getCurrentPosition: () => ({ latitude: 42.36, longitude: -71.05 })
+    })
+    await source.refreshAll()
+    assert.deepEqual(Object.keys(store.snapshot().records), ['1', '2', '3', '4', '5', '6'])
+    assert.ok(!events.some((event) => event.startsWith('error:')), 'a leftover file is not a failure')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a missing page between published pages is a failure, not the end of the district', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'll-gap-'))
+  try {
+    const store = createLightListStore(dir)
+    await store.load()
+    store.upsertDistrict('D11', 2, [sampleRecord({ llnr: 2, district: 'D11' })], {})
+    store.upsertDistrict('D11', 3, [sampleRecord({ llnr: 3, district: 'D11' })], {})
+    const { client } = publishingClient({}, (district, page) =>
+      district === 'D11' && page === 2 ? { status: 'missing' } : { status: 'not-modified' })
+    const { events, status } = createStubStatus()
+    const source = createUscgLightListSource({
+      client,
+      store,
+      minimumYear: 0,
+      status,
+      getCurrentPosition: () => ({ latitude: 42.36, longitude: -71.05 })
+    })
+    await source.refreshAll()
+    assert.equal(store.recordCount(), 2, 'the stored pages survive the gap')
+    assert.ok(events.some((event) => event.startsWith('error:') && event.includes('D11_2')))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a district with no published page is a failure and keeps its stored pages', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'll-gone-'))
+  try {
+    const store = createLightListStore(dir)
+    await store.load()
+    store.upsertDistrict('D11', 1, [sampleRecord({ llnr: 1, district: 'D11' })], {})
+    const { events, status } = createStubStatus()
+    const source = createUscgLightListSource({
+      client: publishingClient({ D11: 0 }).client,
+      store,
+      minimumYear: 0,
+      status,
+      getCurrentPosition: () => ({ latitude: 42.36, longitude: -71.05 })
+    })
+    await source.refreshAll()
+    assert.equal(store.recordCount(), 1)
+    assert.ok(events.some((event) => event.startsWith('error:') && event.includes('D11_1')))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -282,9 +407,12 @@ test('a failed district download records an error and keeps the stored page', as
       etag: '"good"'
     })
     const { events, status } = createStubStatus()
+    let downloads = 0
     const client: LightListClient = {
-      downloadDistrict: async (): Promise<DownloadResult> =>
-        ({ status: 'error', message: 'HTTP 500' })
+      downloadDistrict: async (): Promise<DownloadResult> => {
+        downloads++
+        return { status: 'error', message: 'HTTP 500' }
+      }
     }
     const source = createUscgLightListSource({
       client,
@@ -299,6 +427,7 @@ test('a failed district download records an error and keeps the stored page', as
     assert.ok(!events.some(event => event.startsWith(`list:${USCG_LIGHT_LIST_SOURCE_ID}`)),
       'a failed pass must not report a successful fetch')
     assert.equal(store.recordCount(), 1, 'the stored aid survives a failed refresh')
+    assert.equal(downloads, EXPECTED_TOTAL, 'an outage never requests pages past the expected ones')
     const meta = store.snapshot().districts.D01_1
     assert.equal(meta?.lastModified, 'Mon, 01 Sep 2026 00:00:00 GMT')
     assert.equal(meta?.etag, '"good"')
@@ -407,51 +536,26 @@ test('an undated record always survives the year filter', async () => {
   }
 })
 
-test('DISTRICT_PAGES matches the live NAVCEN per-district page coverage', () => {
-  // Pinned from a direct probe of every district on navcen.uscg.gov: each
-  // district publishes pages 1..max as contiguous lightListD{NN}_{n}.geojson
-  // files. Locking the exact coverage here guards against the table silently
-  // drifting behind NAVCEN (which previously dropped whole pages of aids) or
-  // overreaching past the last published page (which would log 404s).
-  // District 8 contracted from eleven pages to ten in July 2026.
-  const expectedMaxPage: Record<string, number> = {
-    D01: 10, D02: 4, D05: 9, D07: 15, D08: 10, D09: 5, D11: 2, D13: 3, D14: 1, D17: 2
-  }
-
-  const expectedTotal = Object.values(expectedMaxPage).reduce((sum, max) => sum + max, 0)
-  assert.equal(DISTRICT_PAGES.length, expectedTotal,
-    `expected ${expectedTotal} (district, page) pairs across all districts`)
-
-  const pagesByDistrict = new Map<string, number[]>()
-  for (const [district, page] of DISTRICT_PAGES) {
-    const pages = pagesByDistrict.get(district) ?? []
-    pages.push(page)
-    pagesByDistrict.set(district, pages)
-  }
-
-  assert.deepEqual([...pagesByDistrict.keys()].sort(), Object.keys(expectedMaxPage).sort(),
-    'the table covers exactly the districts NAVCEN publishes (and no D03)')
-
-  for (const [district, max] of Object.entries(expectedMaxPage)) {
-    const pages = (pagesByDistrict.get(district) ?? []).slice().sort((a, b) => a - b)
-    const contiguous = Array.from({ length: max }, (_unused, index) => index + 1)
-    assert.deepEqual(pages, contiguous,
-      `district ${district} should pin pages 1..${max} with no gaps or duplicates`)
+test('DISTRICTS lists each district NAVCEN publishes once', () => {
+  assert.deepEqual(DISTRICTS.map(([district]) => district),
+    ['D01', 'D02', 'D05', 'D07', 'D08', 'D09', 'D11', 'D13', 'D14', 'D17'])
+  for (const [district, pages] of DISTRICTS) {
+    assert.ok(Number.isInteger(pages) && pages > 0, `${district} expects at least one page`)
   }
 })
 
-test('refreshAll prunes a store page that left the pinned table', async () => {
+test('refreshAll prunes a stored page past the end of its district', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'll-prune-'))
   try {
     const store = createLightListStore(dir)
     await store.load()
-    // Seed a record under a key the pinned table no longer carries (District 8
-    // published eleven pages until July 2026) plus one under a live key.
+    // Seed a record under a page the upstream no longer publishes, plus one
+    // under a live key.
     store.upsertDistrict('D08', 11, [sampleRecord({ llnr: 900, district: 'D08' })], {})
     loadOne(store)
     const { status } = createStubStatus()
     const source = createUscgLightListSource({
-      client: fakeClient(),
+      client: publishingClient({ D08: 10 }).client,
       store,
       minimumYear: 0,
       status,
@@ -470,16 +574,10 @@ test('refreshAll prunes a store page that left the pinned table', async () => {
 })
 
 test('a refresh pass aggregates its page failures into one recorded error', async () => {
-  let downloads = 0
-  const client: LightListClient = {
-    downloadDistrict: async (district, page): Promise<DownloadResult> => {
-      downloads++
-      if (district === 'D01' && (page === 1 || page === 2)) {
-        return { status: 'error', message: 'HTTP 404' }
-      }
-      return { status: 'not-modified' }
-    }
-  }
+  const { client } = publishingClient({}, (district, page) =>
+    district === 'D01' && (page === 1 || page === 2)
+      ? { status: 'error', message: 'HTTP 503' }
+      : { status: 'not-modified' })
   const { events, status } = createStubStatus()
   const source = createUscgLightListSource({
     client,
@@ -489,10 +587,9 @@ test('a refresh pass aggregates its page failures into one recorded error', asyn
     getCurrentPosition: () => ({ latitude: 42, longitude: -71 })
   })
   await source.refreshAll()
-  assert.equal(downloads, DISTRICT_PAGES.length)
   const errors = events.filter((event) => event.startsWith('error:'))
   assert.equal(errors.length, 1, 'one aggregated error per pass, not one per page')
-  assert.match(errors[0], /2 of 61 pages/)
+  assert.ok(errors[0]?.includes(`2 of ${EXPECTED_TOTAL} pages`), errors[0])
   assert.ok(!events.some((event) => event.startsWith('list:')),
     'a failing pass records no reachable list fetch')
 })
@@ -529,12 +626,9 @@ test('a page the upstream really publishes empty clears its stored records', asy
     await store.load()
     loadOne(store)
     const { events, status } = createStubStatus()
-    const client: LightListClient = {
-      downloadDistrict: async (district, page): Promise<DownloadResult> =>
-        district === 'D01' && page === 1
-          ? { status: 'ok', records: [], headers: { etag: '"empty"' } }
-          : { status: 'not-modified' }
-    }
+    const { client } = publishingClient({}, (district, page) => district === 'D01' && page === 1
+      ? { status: 'ok', records: [], headers: { etag: '"empty"' } }
+      : { status: 'not-modified' })
     const source = createUscgLightListSource({
       client,
       store,

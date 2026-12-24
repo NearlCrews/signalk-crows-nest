@@ -4,7 +4,7 @@
  * Issues GET requests against the NAVCEN MSI GeoJSON files and parses each
  * feature into a LightListRecord. Supports conditional GET via
  * If-Modified-Since and If-None-Match so a daily refresh tick that finds no
- * upstream change does no work. The 61 file URLs follow the pattern
+ * upstream change does no work. The file URLs follow the pattern
  * `<baseUrl>/sites/default/files/msi/lightList{district}_{page}.geojson`.
  */
 
@@ -22,10 +22,14 @@ import { presentString } from '../../shared/strings.js'
 /** Default upstream host for the NAVCEN Maritime Safety Information files. */
 const DEFAULT_BASE_URL = 'https://navcen.uscg.gov'
 
+/** HTTP status NAVCEN answers for a page it does not publish. */
+const HTTP_NOT_FOUND = 404
+
 /** Result of a single district download attempt. */
 export type DownloadResult =
   | { status: 'ok', records: LightListRecord[], headers: DistrictHeaders }
   | { status: 'not-modified' }
+  | { status: 'missing' }
   | { status: 'error', message: string }
 
 /** Public surface of the USCG Light List client. */
@@ -33,7 +37,8 @@ export interface LightListClient {
   /**
    * Download one district file. Supplies the previous request's headers, when
    * known, for conditional GET; the upstream returns 304 (and this resolves
-   * with `{ status: 'not-modified' }`) when the file has not changed.
+   * with `{ status: 'not-modified' }`) when the file has not changed. A page
+   * NAVCEN does not publish resolves with `{ status: 'missing' }`.
    */
   downloadDistrict: (
     district: string,
@@ -154,6 +159,9 @@ export function createLightListClient (
     async downloadDistrict (district, page, previousHeaders, signal) {
       const url = `${baseUrl}/sites/default/files/msi/lightList${district}_${page}.geojson`
       const result = await conditionalGet(url, 'USCG Light List', previousHeaders, signal)
+      if (result.status === 'error' && result.httpStatus === HTTP_NOT_FOUND) {
+        return { status: 'missing' }
+      }
       if (result.status !== 'ok') {
         return result
       }

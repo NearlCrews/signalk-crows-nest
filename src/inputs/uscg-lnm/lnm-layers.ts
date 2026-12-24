@@ -4,15 +4,16 @@
  *
  * NAVCEN publishes each LNM category as one or more paged GeoJSON files named
  * `<fileBase>_<page>.geojson` under `/sites/default/files/msi/`. The catalog
- * is pinned here (rather than discovered at runtime) for the same reason the
- * USCG Light List pins its (district, page) pairs: a page-count change should
- * be a deliberate, reviewable table edit rather than silent drift, and a test
- * locks the shape. The MSI host answers 404 one page past each category's
- * end (probed 2026-07-27, for example
- * `curl -I .../msi/discFedAid_4.geojson`), so the pinned counts are directly
- * probe-verifiable; the refresh also prunes store files whose key leaves this
- * catalog, so tracking a NAVCEN contraction cannot leave stale notices
- * serving.
+ * is pinned here rather than discovered at runtime, unlike the pages of the
+ * USCG Light List, because the end of a category cannot be probed: NAVCEN
+ * leaves older files in place past the last page it still writes, and those
+ * answer 200 with notices that may since have been canceled. A page count is
+ * therefore a deliberate, reviewable table edit, and a test locks the shape.
+ * To check one, compare `Last-Modified` across the pages of a category: the
+ * live pages are written within a minute of each other every day (probed
+ * 2026-12-24, when `discFedAid_4.geojson` was six days older than page 3).
+ * The refresh also prunes store files whose key leaves this catalog, so
+ * tracking a NAVCEN contraction cannot leave stale notices serving.
  *
  * The NAVCEN pager overlaps its pages: for a multi-page category, page `_2`
  * repeats most of `_1` (the files are generated seconds apart and are not

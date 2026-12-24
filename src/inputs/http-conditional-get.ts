@@ -43,7 +43,7 @@ export interface ConditionalGetHeaders {
 /** Outcome of one conditional-GET attempt. Each caller parses `body` its own way. */
 export type ConditionalGetResult =
   | { status: 'not-modified' }
-  | { status: 'error', message: string }
+  | { status: 'error', message: string, httpStatus?: number }
   | { status: 'ok', body: string, headers: ConditionalGetHeaders }
 
 /**
@@ -51,7 +51,7 @@ export type ConditionalGetResult =
  * `previousHeaders`, when supplied, seed the `If-Modified-Since` and
  * `If-None-Match` request headers so an unchanged resource answers 304. A 304
  * resolves with `{ status: 'not-modified' }`, any other non-200 with
- * `{ status: 'error', message: 'HTTP <code>' }`, and a 200 with the raw body and
+ * `{ status: 'error', message: 'HTTP <code>', httpStatus: <code> }`, and a 200 with the raw body and
  * the response's `last-modified` and `etag` validators. Network failures are
  * caught and returned as an `error` result rather than thrown.
  */
@@ -74,7 +74,7 @@ export async function conditionalGet (
       return { status: 'not-modified' }
     }
     if (response.status !== HTTP_OK) {
-      return { status: 'error', message: `HTTP ${response.status}` }
+      return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status }
     }
     const responseHeaders: ConditionalGetHeaders = {}
     const lastModified = response.headers['last-modified']

@@ -79,6 +79,22 @@ test('downloadDistrict returns "not-modified" on 304 conditional response', asyn
   }
 })
 
+test('downloadDistrict tells a page NAVCEN does not publish from a failed one', async () => {
+  let statusCode = 404
+  const server = await startStubServer((_req, res) => {
+    res.statusCode = statusCode
+    res.end()
+  })
+  try {
+    const client = createLightListClient({ baseUrl: server.url })
+    assert.deepEqual(await client.downloadDistrict('D11', 5), { status: 'missing' })
+    statusCode = 503
+    assert.equal((await client.downloadDistrict('D11', 5)).status, 'error')
+  } finally {
+    await server.close()
+  }
+})
+
 test('downloadDistrict sends the descriptive User-Agent', async () => {
   const server = await startFixtureServer()
   try {

@@ -86,8 +86,8 @@ export interface LightListStore {
    * Remove every (district, page) whose key is not in `validKeys`: its
    * records leave the in-memory index immediately, and the next {@link flush}
    * drops its metadata and deletes its page file. Called by the refresh pass
-   * with the pinned page table, so a page NAVCEN retires (a district
-   * contraction) does not leave stale aids serving forever.
+   * once it has found the end of a district, so a page NAVCEN retires (a
+   * district contraction) does not leave stale aids serving forever.
    */
   pruneDistricts: (validKeys: ReadonlySet<string>) => void
   /**
@@ -200,6 +200,10 @@ export function createLightListStore (dataDir: string): LightListStore {
   // Per-record tile bookkeeping so a record can be removed from its tile in
   // O(1) on re-upsert, without scanning every tile to find it.
   const recordTile = new Map<number, number>()
+  // The page that supplied each record. NAVCEN moves aids between pages as the
+  // list changes, so a page may drop only the records it still owns: the page
+  // before it can already have supplied the newer copy.
+  const recordPage = new Map<number, string>()
   // Pages whose in-memory record set has changed since the last flush. The
   // next flush rewrites just these; an untouched district 304-Not-Modified'd
   // by NAVCEN never produces a write.
@@ -215,7 +219,7 @@ export function createLightListStore (dataDir: string): LightListStore {
   // over a freshly started run sharing the same data dir.
   let closed = false
 
-  function addRecordToIndex (record: LightListRecord): void {
+  function addRecordToIndex (record: LightListRecord, page: string): void {
     // Idempotent: if this LLNR already lives in the tile index (from a
     // previous page upsert with the same LLNR, or from a load racing an
     // in-flight refresh), remove its prior entry first so the bucket does
@@ -232,11 +236,13 @@ export function createLightListStore (dataDir: string): LightListStore {
     }
     bucket.push(record)
     recordTile.set(record.llnr, key)
+    recordPage.set(record.llnr, page)
   }
 
   function removeRecordFromIndex (llnr: number): void {
     const idStr = String(llnr)
     delete index.records[idStr]
+    recordPage.delete(llnr)
     const key = recordTile.get(llnr)
     if (key === undefined) return
     recordTile.delete(llnr)
@@ -245,6 +251,13 @@ export function createLightListStore (dataDir: string): LightListStore {
     const idx = bucket.findIndex((record) => record.llnr === llnr)
     if (idx >= 0) bucket.splice(idx, 1)
     if (bucket.length === 0) tiles.delete(key)
+  }
+
+  /** Remove the records one page supplied, except those another page now owns. */
+  function removePageRecords (page: string, llnrs: readonly number[]): void {
+    for (const llnr of llnrs) {
+      if (recordPage.get(llnr) === page) removeRecordFromIndex(llnr)
+    }
   }
 
   /** Read the per-page record file for one district key. */
@@ -326,7 +339,7 @@ export function createLightListStore (dataDir: string): LightListStore {
       keys.forEach((key, i) => {
         const records = pageRecords[i]
         for (const record of records) {
-          addRecordToIndex(record)
+          addRecordToIndex(record, key)
         }
         // If the page file differs from its metadata (missing file, parse
         // failure, partial decode, or shutdown after a page rename but before
@@ -361,13 +374,11 @@ export function createLightListStore (dataDir: string): LightListStore {
         // Tolerate a district meta missing `llnrs` (a corrupt or truncated
         // index): an unguarded for...of threw per page and wedged the source.
         // The upsert below rewrites a clean meta, so the store self-heals.
-        for (const llnr of previous.llnrs ?? []) {
-          removeRecordFromIndex(llnr)
-        }
+        removePageRecords(key, previous.llnrs ?? [])
       }
       const llnrs: number[] = []
       for (const record of records) {
-        addRecordToIndex(record)
+        addRecordToIndex(record, key)
         llnrs.push(record.llnr)
       }
       const meta: DistrictMeta = {
@@ -391,9 +402,7 @@ export function createLightListStore (dataDir: string): LightListStore {
     pruneDistricts (validKeys) {
       for (const key of Object.keys(index.districts)) {
         if (validKeys.has(key)) continue
-        for (const llnr of index.districts[key]?.llnrs ?? []) {
-          removeRecordFromIndex(llnr)
-        }
+        removePageRecords(key, index.districts[key]?.llnrs ?? [])
         delete index.districts[key]
         index.generated = new Date().toISOString()
         dirtyPages.delete(key)
