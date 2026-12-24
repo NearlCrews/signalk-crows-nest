@@ -642,11 +642,8 @@ self-contained module registered on one line in `src/index.ts`.
   it. Everything under `src/` is also held to `no-floating-promises` and
   `no-misused-promises`: a rejection nobody handles takes the whole Signal K
   server down, so await it, handle it, or mark it `void` when it cannot reject.
-- `.npmrc` makes npm wait a week before it installs a new release
-  (`min-release-age`) and fails an install that meets a lifecycle script
-  `allowScripts` in `package.json` does not approve (`strict-allow-scripts`).
-  When a security fix cannot wait the week, name that package in
-  `min-release-age-exclude` and remove it again afterwards.
+- `.npmrc` fails an install that meets a lifecycle script `package.json` has not
+  approved in `allowScripts`.
 - `devEngines.runtime` keeps `onFail: "warn"`, and it must stay that way. The
   toolchain range starts at Node 22.22.2, while ci.yml runs a Node 20 matrix
   leg whose first step is `npm ci`. With `onFail: "error"` npm exits 1 with
