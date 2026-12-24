@@ -526,11 +526,11 @@ self-contained module registered on one line in `src/index.ts`.
   real `typescript` package at 7.x; `scripts/tsc7.mjs` resolves its compiler
   by package name, and `npm run build:plugin` and `npm run typecheck` go
   through that wrapper (`tsconfig.json`, `tsconfig.panel.json`,
-  `tsconfig.test.json`). The bare `typescript` specifier is aliased to
+  `tsconfig.test.json`, `tsconfig.browser.json`). The bare `typescript` specifier is aliased to
   `@typescript/typescript6`, which provides the TypeScript 6 compiler API plus
-  a `tsc6` binary, because typescript-eslint (through neostandard) and knip
-  import that API and still declare a `typescript >=4.8.4 <6.1.0` peer range.
-  `npm run typecheck:ts6` type-checks the same three projects under
+  a `tsc6` binary, because typescript-eslint (through neostandard) imports that
+  API and still declares a `typescript >=4.8.4 <6.1.0` peer range.
+  `npm run typecheck:ts6` type-checks the same four projects under
   TypeScript 6 and runs inside `verify:fast`, so the compiler the lint rules
   reason with and the compiler that emits `dist/` cannot diverge silently.
   Never call the bare `tsc` binary from a script: the shim's own TypeScript 6
@@ -557,8 +557,8 @@ self-contained module registered on one line in `src/index.ts`.
   The ci.yml Node 20 leg runs only what varies by Node, `build:plugin` and
   `test`, because lint, type checks, and the audits run once in the Node 22
   `verify` leg. It is the only Node 20 coverage: the Signal K plugin CI
-  removed its armv7 (Cerbo GX) Node 20 job upstream, so it runs Node 22 and
-  24 only, and no CI exercises 32-bit ARM. The React preset
+  removed its armv7 (Cerbo GX) Node 20 job upstream, so it runs Node 22, 24,
+  and 26 only, and no CI exercises 32-bit ARM. The React preset
   pins `development: false` so an unset `NODE_ENV`
   cannot select a development transform and emit `jsxDEV` calls that the
   bundled production `react/jsx-dev-runtime` does not implement, which breaks
@@ -632,13 +632,21 @@ self-contained module registered on one line in `src/index.ts`.
   code. Verified 2026-09-06 on Node 24.20 with tsx 4; 0.8.2 and earlier
   carried only an `import` condition, which is why the panel used to keep its
   own relative-time formatter.
-- The test suite is type-checked separately (`tsconfig.test.json`); all three
-  configs run under `npm run typecheck`.
-- ESLint 9 with [neostandard](https://github.com/neostandard/neostandard)
-  flat config (`eslint.config.js`). neostandard is the modern successor to the
-  project's old `eslint-config-standard` setup. The lint toolchain stays on
-  ESLint 9 because eslint-plugin-react 7.37.5 does not support ESLint 10;
-  neostandard 0.14 already accepts ESLint 10.
+- The test suite (`tsconfig.test.json`) and the browser suite with its fixture
+  (`tsconfig.browser.json`) are type-checked separately; all four configs run
+  under `npm run typecheck`.
+- ESLint 10 with [neostandard](https://github.com/neostandard/neostandard)
+  flat config (`eslint.config.mjs`). The panel adds
+  [`@eslint-react/eslint-plugin`](https://eslint-react.xyz), because neostandard
+  carries no React rules for ESLint 10 and eslint-plugin-react does not support
+  it. Everything under `src/` is also held to `no-floating-promises` and
+  `no-misused-promises`: a rejection nobody handles takes the whole Signal K
+  server down, so await it, handle it, or mark it `void` when it cannot reject.
+- `.npmrc` makes npm wait a week before it installs a new release
+  (`min-release-age`) and fails an install that meets a lifecycle script
+  `allowScripts` in `package.json` does not approve (`strict-allow-scripts`).
+  When a security fix cannot wait the week, name that package in
+  `min-release-age-exclude` and remove it again afterwards.
 - `devEngines.runtime` keeps `onFail: "warn"`, and it must stay that way. The
   toolchain range starts at Node 22.22.2, while ci.yml runs a Node 20 matrix
   leg whose first step is `npm ci`. With `onFail: "error"` npm exits 1 with
@@ -666,7 +674,8 @@ self-contained module registered on one line in `src/index.ts`.
   size baseline, then render it as the Admin host does and assert it mounts on the
   production JSX runtime with its Plugin status section present.
 - `npm test` - run the test suite under `test/`.
-- `npm run typecheck` - type-check the plugin, the panel, and the tests without emitting.
+- `npm run typecheck` - type-check the plugin, the panel, the tests, and the
+  browser suite without emitting.
 - `npm run lint` - run code, Markdown, and spelling checks.
 - `npm run lint:fix` - lint and auto-fix.
 - `npm run verify:commit` - the fast commit gate: lint, documentation,
@@ -706,17 +715,18 @@ self-contained module registered on one line in `src/index.ts`.
   from `playwright.config.ts`), and the Admin integration matrix floor, with
   its rules tested by `scripts/test-workflow-guards.mjs`.
 - The development-tree audit (`audit:full`) is never a push or pull request
-  gate. It runs weekly in a schedule-gated job of `workflow-security.yml` and
-  inside `verify:release`. The runtime audit (`audit:runtime`) gates every
-  push inside `verify`.
-- The Signal K plugin registry reads only the newest 20 workflow runs for a
-  release commit, so every scheduled run on the main HEAD can push the
-  credited plugin-ci run out of that window. Only `codeql.yml`,
-  `workflow-security.yml`, and `plugin-ci.yml` run on a schedule, and
-  `plugin-ci.yml` runs weekly after the other two so a fresh plugin-ci run
-  stays among the newest. Add a scheduled job to an existing scheduled
-  workflow rather than a new scheduled workflow; `scripts/check-workflows.mjs`
-  enforces both rules.
+  gate. It runs in `weekly.yml` and inside `verify:release`. The runtime audit
+  (`audit:runtime`) gates every push inside `verify`.
+- `weekly.yml` is the only workflow with a `schedule`, and it runs nothing that
+  gates a change. GitHub switches off a workflow that has a schedule after 60
+  days without repository activity, and its push and pull request runs stop with
+  it, which is how this repository once lost its CodeQL, plugin CI, and workflow
+  security checks. `weekly.yml` calls `codeql.yml` and `workflow-security.yml`
+  for their weekly runs, so those two name their own concurrency groups: a
+  called workflow sees its caller's name in `github.workflow`, and sharing the
+  caller's group would cancel the caller. `scripts/check-workflows.mjs` enforces
+  all of this. Plugin CI needs no schedule: the plugin registry reads up to 1,000
+  runs of a release commit, so a later run cannot hide the one it credits.
 - `README.md` carries NO relative Markdown file links. The Signal K App Store
   renders the npm README and rewrites relative IMAGE paths against the package
   root, but leaves every other link target untouched, so a relative link to

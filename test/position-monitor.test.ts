@@ -100,10 +100,10 @@ function createMockContributor (
   poiTypes: readonly string[],
   box: Bbox | null
 ): {
-    contributor: PositionScanContributor
-    fetchCalls: () => Position[]
-    evaluations: () => Array<{ position: Position, pois: PoiSummary[] }>
-  } {
+  contributor: PositionScanContributor
+  fetchCalls: () => Position[]
+  evaluations: () => Array<{ position: Position, pois: PoiSummary[] }>
+} {
   const fetchCalls: Position[] = []
   const evaluations: Array<{ position: Position, pois: PoiSummary[] }> = []
   const contributor: PositionScanContributor = {

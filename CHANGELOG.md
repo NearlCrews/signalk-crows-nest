@@ -13,7 +13,7 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The configuration panel moves to signalk-nearlcrews-ui 0.14.1. Checkboxes,
+- The configuration panel moves to signalk-nearlcrews-ui 0.14.2. Checkboxes,
   switches, and radio groups with an invalid value now draw a dashed outline.
   Section titles, borders, and focus rings are repainted, and the panel bundle
   is slightly smaller.
@@ -24,6 +24,14 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Jumping from a recent error to its source card now opens the Data sources
   section and the card, then moves focus to the card's heading button in one
   step.
+
+### Fixed
+
+- Route hazard alerts now include the estimated time of arrival. The speed over
+  ground was read in a shape the server never returns, so the ETA was always
+  left out.
+- A data source's error in the status panel no longer includes the request's
+  query string, which could hold a box of coordinates around the vessel.
 
 ### Security
 

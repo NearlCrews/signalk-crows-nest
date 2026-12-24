@@ -159,7 +159,7 @@ Crow's Nest is one plugin built from focused modules:
   Overpass fallback mirrors so a single instance outage does not take the
   source offline; and a US-waters gate that skips outbound HTTP on the
   US-only feeds when the vessel is elsewhere.
-- **Tested on `node:test`** via `tsx`, with ESLint 9 and neostandard.
+- **Tested on `node:test`** via `tsx`, with ESLint 10 and neostandard.
 
 See `CLAUDE.md` for the full module map.
 

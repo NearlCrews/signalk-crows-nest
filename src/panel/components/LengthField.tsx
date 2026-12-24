@@ -15,7 +15,7 @@
  */
 
 import type * as React from 'react'
-import { useContext } from 'react'
+import { use } from 'react'
 import { NumberField } from 'signalk-nearlcrews-ui'
 import { UnitSystemContext } from '../hooks/use-unit-system.js'
 import { clampNumber } from '../../shared/numbers.js'
@@ -59,7 +59,7 @@ export default function LengthField ({
   disabled,
   dense
 }: Props): React.ReactElement {
-  const system = useContext(UnitSystemContext)
+  const system = use(UnitSystemContext)
   const bounds = lengthDisplayBounds(minMeters, maxMeters, system, integer === true)
 
   return (

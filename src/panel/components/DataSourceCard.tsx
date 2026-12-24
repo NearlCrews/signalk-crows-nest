@@ -127,19 +127,19 @@ export default function DataSourceCard ({
       onOpenChange={(open) => onToggleExpanded(cardId, open)}
       leading={onToggleEnabled !== undefined
         ? (
-          <Checkbox
-            label={`Enable ${name}`}
-            labelVisibility='hidden'
-            checked={enabled}
-            onChange={(event) => onToggleEnabled(event.target.checked)}
-          />
+            <Checkbox
+              label={`Enable ${name}`}
+              labelVisibility='hidden'
+              checked={enabled}
+              onChange={(event) => onToggleEnabled(event.target.checked)}
+            />
           )
         : (
           // An always-on source shows a non-interactive "Always on" badge
           // rather than a disabled checkbox: a disabled checkbox is
           // visually indistinguishable from an off-and-greyed-out toggle,
           // so an operator might think the source is unavailable.
-          <Badge tone='neutral'>Always on</Badge>
+            <Badge tone='neutral'>Always on</Badge>
           )}
       summary={summaryText}
       summaryPlacement='header'
@@ -150,10 +150,10 @@ export default function DataSourceCard ({
       <Stack gap={3}>
         {pill !== undefined
           ? (
-            <Text as='p' tone='muted' size='sm'>
-              {pill.detail}
-              {pill.since !== undefined ? <>, <RelativeAge since={pill.since} /></> : null}.
-            </Text>
+              <Text as='p' tone='muted' size='sm'>
+                {pill.detail}
+                {pill.since !== undefined ? <>, <RelativeAge since={pill.since} /></> : null}.
+              </Text>
             )
           : null}
         {children}

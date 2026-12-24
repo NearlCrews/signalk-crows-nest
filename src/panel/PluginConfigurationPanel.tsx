@@ -121,6 +121,7 @@ function SupportedPluginConfigurationPanel ({ configuration, save }: Props): Rea
     if (!isSourceSlug(slug)) return
     // Open the section and the card inside flushSync, so both are committed
     // before the card's disclosure button is focused.
+    // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the button must be shown before it can take focus
     flushSync(() => {
       setDataSourcesOpen(true)
       setExpandedCards((prev) => ({ ...prev, [slug]: true }))
@@ -156,7 +157,7 @@ function SupportedPluginConfigurationPanel ({ configuration, save }: Props): Rea
   }, [dispatch, requestedState, resetDrafts])
 
   return (
-    <UnitSystemContext.Provider value={unitSystem}>
+    <UnitSystemContext value={unitSystem}>
       <StatusBar status={status} lastUpdatedMs={lastUpdatedMs} onJumpToSource={jumpToSource} />
       {/*
         One announcing banner rather than a hidden live region beside a
@@ -203,6 +204,6 @@ function SupportedPluginConfigurationPanel ({ configuration, save }: Props): Rea
         onSave={handleSave}
         onDiscard={handleDiscard}
       />
-    </UnitSystemContext.Provider>
+    </UnitSystemContext>
   )
 }

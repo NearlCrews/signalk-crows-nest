@@ -200,12 +200,12 @@ export default memo(function DataSourcesSection (
       <Stack gap={3}>
         {noOptionalSourceEnabled
           ? (
-            <Banner tone='info' title='Getting started'>
-              Garmin ActiveCaptain is always on. The other
-              sources below are off by default; expand a card and toggle one on
-              to layer OpenSeaMap, US government, or worldwide port data onto
-              the chart.
-            </Banner>
+              <Banner tone='info' title='Getting started'>
+                Garmin ActiveCaptain is always on. The other
+                sources below are off by default; expand a card and toggle one on
+                to layer OpenSeaMap, US government, or worldwide port data onto
+                the chart.
+              </Banner>
             )
           : null}
         <DataSourceCard

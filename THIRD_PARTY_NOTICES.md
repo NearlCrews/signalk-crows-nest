@@ -1,6 +1,6 @@
 # Third-party notices
 
-<!-- generated-for-signalk-nearlcrews-ui:0.14.1 -->
+<!-- generated-for-signalk-nearlcrews-ui:0.14.2 -->
 
 The configuration panel is a Module Federation remote, so the packages below are bundled into `public/*.js` and redistributed with this plugin. Their licenses follow. Regenerate with `npm run licenses` after any change to the panel dependency tree.
 
@@ -8,7 +8,7 @@ React is supplied by the Signal K admin host as a Module Federation singleton an
 
 ## react
 
-Version: 19.3.0
+Version: 19.3.1
 
 License: MIT
 
@@ -38,7 +38,7 @@ SOFTWARE.
 
 ## react-aria
 
-Version: 3.52.1
+Version: 3.54.0
 
 License: Apache-2.0
 
@@ -248,7 +248,7 @@ Apache License
 
 ## signalk-nearlcrews-ui
 
-Version: 0.14.1
+Version: 0.14.2
 
 License: Apache-2.0
 
@@ -447,7 +447,7 @@ Apache License
 
 ## webpack
 
-Version: 5.112.0
+Version: 5.113.0
 
 License: MIT
 

@@ -67,7 +67,7 @@ function knots (metersPerSecond: number): string {
  * and receive an unsubscribe function. `StreamBundle.getSelfBus` returns a
  * `Bacon.Bus`, which satisfies this structurally.
  */
-export interface PositionStream {
+interface PositionStream {
   onValue: (handler: (delta: NormalizedDelta) => void) => () => void
 }
 

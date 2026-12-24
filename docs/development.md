@@ -33,13 +33,13 @@ npm run watch:panel   # Rebuild the panel on every change while iterating on it
 npm test              # Run the test suite under test/
 npm run typecheck     # Type-check the plugin, panel, and tests (no emit)
 npm run typecheck:ts6 # The same three projects under the TypeScript 6 API the lint chain uses
-npm run lint          # Lint with ESLint 9 and neostandard
+npm run lint          # Lint with ESLint 10 and neostandard
 npm run lint:fix      # Lint and auto-fix
 npm run format        # Format source, documentation, and configuration files
 npm run format:check  # Check formatting without writing files
 npm run test:coverage # Run unit tests with coverage reporting
 npm run test:browser  # Build and test the panel in Chromium
-npm run deadcode      # Report high-signal Knip findings
+npm run deadcode      # Report unused files, exports, and dependencies
 npm run check:panel   # Check the built panel against the shared UI consumer contract, then render it as the Admin host does
 npm run package:check # Validate package metadata and packed contents
 npm run test:integration # Mount the installed panel in a running Signal K Admin UI (SIGNALK_URL)
@@ -282,8 +282,8 @@ through the Admin UI. To run that check locally, install `signalk-server` and th
 packed tarball into a temporary directory, start the server on a free port
 other than 3000 with `SIGNALK_NODE_CONFIG_DIR` pointing at that directory, and
 run `npm run test:integration` with `SIGNALK_URL` set to its address. The
-development-dependency audit runs weekly in a scheduled job of the workflow
-security workflow rather than on every push.
+development-dependency audit runs in the weekly checks workflow rather than on
+every push.
 
 ## Adding functionality
 

@@ -135,14 +135,16 @@ function RecentErrors (
       {/* A list Stack wraps each child in its own list item. */}
       <Stack as='ul' gap={2}>
         {errors.map(({ at, message, source }, index) => (
+          // The same error can repeat within one timestamp, so only its position tells the two apart.
+          // eslint-disable-next-line @eslint-react/no-array-index-key
           <Cluster key={`${at}-${source ?? ''}-${message}-${index}`} gap={2}>
             <Text tone='muted' size='sm'><RelativeAge since={at} /></Text>
             <span>{message}</span>
             {source !== undefined && onJumpToSource !== undefined
               ? (
-                <Button onClick={() => onJumpToSource(source)}>
-                  Show {sourceDisplayName(source, nameBySlug.get(source))}
-                </Button>
+                  <Button onClick={() => onJumpToSource(source)}>
+                    Show {sourceDisplayName(source, nameBySlug.get(source))}
+                  </Button>
                 )
               : null}
           </Cluster>
@@ -198,19 +200,19 @@ export default memo(function StatusBar ({ status, lastUpdatedMs, onJumpToSource 
         ? <StatusIndicator tone='neutral'>Loading status...</StatusIndicator>
         : status.sources.length === 0
           ? (
-            <Text as='p' tone='muted'>
-              No data source enabled yet. Open a card below and toggle one on.
-            </Text>
+              <Text as='p' tone='muted'>
+                No data source enabled yet. Open a card below and toggle one on.
+              </Text>
             )
           : <SourceTable sources={status.sources} />}
       {status !== null && status.recentErrors.length > 0
         ? (
-          <RecentErrors
-            errors={status.recentErrors}
-            sources={status.sources}
-            onJumpToSource={onJumpToSource}
-            dismissFocusRef={headingRef}
-          />
+            <RecentErrors
+              errors={status.recentErrors}
+              sources={status.sources}
+              onJumpToSource={onJumpToSource}
+              dismissFocusRef={headingRef}
+            />
           )
         : null}
     </Section>

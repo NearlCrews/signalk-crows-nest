@@ -23,7 +23,7 @@ export function useUnitSystem (): UnitSystem {
     // fetchLengthUnitSystem never rejects: every failure resolves to metric, so
     // the promise can be left unhandled. The controller cancels the in-flight
     // requests on unmount, merged with each request's own timeout signal.
-    fetchLengthUnitSystem((url, init) => fetch(url, {
+    void fetchLengthUnitSystem((url, init) => fetch(url, {
       ...init,
       signal: init?.signal !== undefined
         ? AbortSignal.any([init.signal, controller.signal])

@@ -67,16 +67,14 @@ export interface AirDraftApp {
  * Resolve the vessel air draft, in meters, for the clearance comparison.
  *
  * Reads `design.airHeight` from the SignalK data model first; the data model
- * stores it in meters (SI), so the bare value is used directly, mirroring how
- * `course-reader.ts` reads speed over ground. When `design.airHeight` is
+ * stores it in meters (SI), so the value needs no conversion. When `design.airHeight` is
  * absent or not a positive finite number, it falls back to `fallbackMeters`
  * (the plugin-config air draft) when that is positive and finite. Returns
  * `null` when neither yields a usable value, leaving the air-draft check
  * inert.
  *
- * The `design.airHeight` read also tolerates a `{ value }` wrapper, since the
- * data model occasionally returns the metadata-wrapped form; the wrapped value
- * is unwrapped before narrowing.
+ * The server returns the path's whole node, `{ value, $source, timestamp }`, so
+ * the reading is unwrapped before narrowing. A bare number is accepted too.
  */
 export function readVesselAirDraft (app: AirDraftApp, fallbackMeters?: number): number | null {
   let raw: unknown

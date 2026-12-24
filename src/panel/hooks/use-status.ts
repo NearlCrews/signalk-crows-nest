@@ -162,15 +162,15 @@ export function useStatus (): UseStatusResult {
       }
     }
 
-    poll()
+    void poll()
     const intervalId = setInterval(() => {
-      if (!document.hidden) poll()
+      if (!document.hidden) void poll()
     }, POLL_INTERVAL_MS)
 
     // A poll skipped while hidden would otherwise leave stale data on screen
     // until the next interval; refresh as soon as the tab is shown again.
     const onVisibilityChange = (): void => {
-      if (!document.hidden) poll()
+      if (!document.hidden) void poll()
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
 
