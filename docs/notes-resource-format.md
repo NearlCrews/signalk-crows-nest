@@ -311,3 +311,33 @@ A few source-specific conventions worth knowing:
   heights in feet (US convention) while OpenSeaMap reports them in meters (OSM
   convention), and NOAA ENC reports depths in meters. Read the `unit` on each
   `measure` rather than assuming a single unit across sources.
+
+## Signal K paths and notifications
+
+Crow's Nest reads a small set of `vessels.self` paths and the Course API, and
+writes only `notes` resources and notifications under its own branch. All
+values use SI units (positions in decimal degrees, distances and heights in
+meters).
+
+**Reads (from `vessels.self`):**
+
+- `navigation.position`: the US-waters gate on US-only feeds and the vessel
+  position for proximity, route, and bridge air-draft scans. Chart resource
+  requests supply their own bounding box or search center.
+- `navigation.speedOverGround`: ETA math in the route-corridor scan.
+- `design.airHeight`: vessel air draft for the bridge-clearance check (a
+  configured fallback is used only when this path is absent).
+- The **Course API** active route: the route-corridor hazard scan reads the
+  active route to look ahead along the planned track.
+
+**Writes:**
+
+- `resources/notes`: every imported POI is published as a Signal K `note`
+  resource (with `properties.crowsNest` alongside the HTML description).
+- `notifications.navigation.crowsNest.hazard.<id>`: proximity hazard alarms.
+- `notifications.navigation.crowsNest.route.<id>`: route-corridor hazard
+  alarms (including the too-low-bridge verdict).
+- `notifications.navigation.crowsNest.bridgeClearance.<id>`: bridge air-draft
+  alarms.
+
+The plugin also serves an admin-gated `GET` status endpoint.

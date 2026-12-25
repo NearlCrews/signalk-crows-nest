@@ -203,7 +203,7 @@ mistaken for a fresh network result.
 ## Two markers for the same harbour or hazard
 
 When more than one source reports the same physical feature, the plugin
-merges them into one note (see the per-source dedupe in `README.md`).
+merges them into one note (see [Merging with ActiveCaptain](configuration.md#merging-with-activecaptain)).
 The default merge radius is 150 feet; widen the "Merge radius" field on
 the matching source card (every card except ActiveCaptain carries one) if
 duplicates still appear close together, or tighten it if genuinely

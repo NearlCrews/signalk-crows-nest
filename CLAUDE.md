@@ -598,9 +598,9 @@ self-contained module registered on one line in `src/index.ts`.
   stand-in for the Admin loader, and the browser tests read the theme choices
   by `data-snui-theme-choice` and the save confirmation from
   `PANEL_LABEL_DEFAULTS`.
-  A fresh profile follows the host theme and falls back to Light; the
-  configuration panel tour in README.md describes every theme choice, and is
-  the only place that does. The host supplies React and React DOM `^19.2.0`
+  A fresh profile follows the host theme and falls back to Light;
+  `docs/configuration.md` describes every theme choice, and is the only place
+  that does. The host supplies React and React DOM `^19.2.0`
   singletons without bundled fallbacks.
 - Two shared components own state the panel used to hold, so do not rebuild
   either by hand. `SaveActionBar` owns how long its saved message stays up,

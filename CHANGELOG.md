@@ -11,6 +11,12 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Simplified `README.md` and moved detailed panel status, data-source,
+  safety-alert, and theme documentation into `docs/configuration.md` (and
+  Signal K paths into `docs/notes-resource-format.md`).
+
 <a id="v0190"></a>
 
 ## [0.19.0] - 2026-12-24

@@ -97,8 +97,9 @@ panel uses the exact `signalk-nearlcrews-ui` package pinned in `package.json`
 for its shell, themes, and shared controls, while the Signal K host supplies
 React and React DOM at `^19.2.0`. The theme toggle offers a host-matching
 default, a device-matching choice, and Light, Dark, and Night; the
-configuration panel tour in the README describes what each automatic choice
-follows. The panel build transpiles with Babel 8, whose React preset keeps
+[configuration guide](configuration.md#panel-themes) describes what each
+automatic choice follows. The panel build transpiles with Babel 8, whose React
+preset keeps
 `development: false` pinned (see the comment in `webpack.config.cjs` and the
 `test/panel-babel-config.test.ts` contract test): a development transform would
 emit runtime JSX that the bundled production React does not implement.
@@ -116,136 +117,24 @@ pass the host-provided value to `PanelShell`, which forwards it to
 
 A POI data source is an "input"; a Signal K consumer of POI data is an "output".
 Each is a self-contained module registered on one line in `src/index.ts`.
+See [CLAUDE.md](../CLAUDE.md) for the complete file-by-file module map.
 
-```
-src/                      # TypeScript source
-├── index.ts              # Plugin entrypoint: registers the input and output modules
-├── plugin/               # The plugin shell
-│   ├── plugin.ts          # Plugin factory: schema assembly, start/stop lifecycle
-│   └── plugin-config.ts   # Merges per-module config-schema fragments into one schema
-├── inputs/               # POI data sources
-│   ├── poi-source.ts      # The PoiSource and InputModule contracts
-│   ├── input-registry.ts  # Holds the inputs, builds the aggregate PoiSource
-│   ├── http-client.ts     # Shared queued HTTP plumbing (ActiveCaptain, Overpass):
-│   │                      #   queue, throttle, retry, Retry-After
-│   ├── http-one-shot.ts   # Bounded, deadline-enforced GET shared by the
-│   │                      #   low-volume raw clients
-│   ├── http-conditional-get.ts # Conditional-GET envelope shared by the
-│   │                      #   bulk-download sources (USCG Light List, USCG LNM,
-│   │                      #   NOAA CO-OPS)
-│   ├── arcgis-query.ts    # Shared ArcGIS REST /query paging, antimeridian
-│   │                      #   splitting, and result dedupe (NOAA ENC, USACE)
-│   ├── arcgis-poi-source.ts # Shared ArcGIS PoiSource factory: layer fan-out,
-│   │                      #   bbox-debounce, hydrated detail cache, offline
-│   │                      #   fallback, US-waters gate (NOAA ENC, USACE)
-│   ├── refresh-scheduler.ts # Periodic-refresh scheduler shared by the
-│   │                      #   full-download inputs (Light List, CO-OPS, LNM)
-│   ├── dedupe-pois.ts     # Merges duplicates against the ActiveCaptain base layer,
-│   │                      #   then a same-source pass; radius configurable, default 150 ft
-│   ├── active-captain/    # The ActiveCaptain input: module, source adapter, client,
-│   │                      #   wire types, cache, store, detail renderer, templates,
-│   │                      #   rating filter
-│   ├── openseamap/        # The OpenSeaMap input: module, source adapter, Overpass
-│   │                      #   client, seamark-type mapping
-│   ├── uscg-light-list/   # The USCG Light List input (US-only, periodic-download
-│   │                      #   with conditional GET): module, source adapter,
-│   │                      #   NAVCEN client, on-disk index store, types, mapping,
-│   │                      #   detail renderer
-│   ├── noaa-enc/          # The NOAA ENC Direct input (US-only, at-runtime bbox
-│   │                      #   query): module, source adapter, ArcGIS REST client,
-│   │                      #   wire types, S-57 enum and per-layer mapping,
-│   │                      #   plain-English detail renderer
-│   ├── noaa-coops/        # The NOAA CO-OPS tide and current stations input
-│   │                      #   (US and territories, periodic download): module,
-│   │                      #   source adapter, keyless mdapi client, on-disk
-│   │                      #   store, mapping, detail renderer, section builder
-│   ├── uscg-lnm/          # The USCG Local Notice to Mariners input (US-only,
-│   │                      #   periodic download of the NAVCEN GeoJSON layers):
-│   │                      #   module, source adapter, client, on-disk store,
-│   │                      #   pinned layer catalog, detail renderer, section
-│   │                      #   builder
-│   ├── wpi/               # The NGA World Port Index input (worldwide,
-│   │                      #   full-index download held on disk): module, source
-│   │                      #   adapter, client, Pub 150 code-to-label mapping,
-│   │                      #   detail renderer, section builder
-│   ├── usace/             # The USACE locks and dams input (US-only, at-runtime
-│   │                      #   bbox query): module, source adapter, ArcGIS
-│   │                      #   client, mapping, detail renderer, section builder
-├── outputs/              # Signal K consumers of POI data
-│   ├── output.ts          # The OutputModule and PositionScanContributor contracts
-│   ├── output-registry.ts # Holds the outputs, starts the enabled ones
-│   ├── notes-resource/    # The Signal K notes resource provider output
-│   ├── proximity-alarm/   # The proximity hazard-alarm output
-│   ├── route-hazard/      # The route-corridor hazard-scan output
-│   └── bridge-air-draft/  # The bridge air-draft check (proximity + route-ahead warning)
-├── monitoring/           # position-monitor.ts: drives the per-tick scan
-├── geo/                  # position-utilities.ts: bounding-box and great-circle helpers
-├── status/               # plugin-status.ts (per-source recorder), status-router.ts
-│                         #   (admin-only through the host PluginRouter contract),
-│                         #   status-types.ts
-├── shared/               # Source-agnostic helpers: types.ts (cross-module contracts;
-│                         #   skIcon is required on PoiSummary and PoiDetailView),
-│                         #   plugin-id.ts (id, repo URL, and shared User-Agent),
-│                         #   poi-type-selection.ts, seamark-groups.ts,
-│                         #   us-waters.ts (isInUsWaters plus the shouldSkipOutsideUsWaters
-│                         #   gate the US-only inputs call), year-filter.ts and rating.ts
-│                         #   (the filter/clamp plus shared bounds and config-schema
-│                         #   builders every opting-in source uses), html-escape.ts
-│                         #   (escapeHtml and labeledParagraph for the detail renderers),
-│                         #   relative-time-format.ts (ActiveCaptain relative-time
-│                         #   stepping), errors.ts (ENOENT not-found error helper),
-│                         #   namespaced-id.ts (splitOnFirstSeparator plus the
-│                         #   underscore wrapper), longitude.ts (inclusive wrapped-
-│                         #   longitude checks), notification-path.ts,
-│                         #   notification-tracker.ts,
-│                         #   numbers.ts (toFiniteNumber, positiveFiniteNumber,
-│                         #   isValidLatitude/Longitude, isWireTruthy), cache.ts,
-│                         #   time.ts (MS_PER_SECOND/MINUTE/HOUR and
-│                         #   SECONDS_PER_MINUTE/HOUR/DAY), source-ids.ts,
-│                         #   bbox-debounce.ts (the geographic stale-while-revalidate
-│                         #   cache), detail-store.ts and hydrated-detail-cache.ts
-│                         #   (the disk-backed detail persistence behind the
-│                         #   offline hydration), atomic-write-json.ts (the
-│                         #   crash-safe JSON write the on-disk stores share),
-│                         #   map-link.ts, bridge-clearance.ts, length.ts,
-│                         #   proximity-radius.ts, light-character.ts, url-safety.ts
-│                         #   (the safeLinkUrl scheme allowlist), overpass-endpoints.ts
-│                         #   (the OpenSeaMap default and fallback mirrors), and
-│                         #   normalized-detail.ts (the structured-notes schema).
-│                         #   See CLAUDE.md for the complete module map
-└── panel/                # Federated React configuration panel (bundled to public/)
-    ├── index.tsx          # Federation entry; re-exports PluginConfigurationPanel
-    ├── PluginConfigurationPanel.tsx  # Root panel component
-    ├── config-reducer.ts  # Pure reducer over the plugin config (testable)
-    ├── normalize-config.ts# Normalizes the raw config object
-    ├── active-captain-poi-types.ts  # ActiveCaptain POI-type metadata and summary
-    ├── unit-system.ts     # The display-units resolver keyed off the server unit preset
-    ├── select-all-state.ts# Pure tri-state select-all derivation
-    ├── source-status-pill.ts  # Pure per-source pill variant, label, and detail wording
-    ├── endpoint-validation.ts # The usable-Overpass-endpoint checks
-    ├── request-timeout.ts  # The panel-wide per-request timeout
-    ├── source-names.ts     # The display name per source
-    ├── hooks/             # use-config, use-status, use-unit-system,
-                           #   field-validity-context, use-save-verification
-    └── components/        # StatusBar, DataSourcesSection (per-source
-                           #   accordion shell), DataSourceCard (one collapsible card),
-                           #   ActiveCaptainSource, OpenSeaMapSource, UscgLightListSource,
-                           #   NoaaEncSource, NoaaCoopsSource, UscgLnmSource, WpiSource,
-                           #   UsaceSource (card bodies), SourceAdvanced (the shared
-                           #   Advanced disclosure each card body puts its tuning
-                           #   fields in), AlertsSection (the proximity, route-hazard,
-                           #   and bridge air-draft controls), and the per-field
-                           #   wrappers over the shared UI, including LengthField (the
-                           #   meters-backed, unit-aware wrapper), MinimumYearField
-                           #   (the per-source earliest-year filter), IncludeToggles
-                           #   (the shared import-layer group), ProximityAlarmFields,
-                           #   and RouteHazardScanFields
-test/                     # node:test suites, run through tsx
-dist/                     # Compiled plugin output (generated, not committed)
-public/                   # Webpack Module Federation output for the panel (generated, not committed)
-docs/                     # Project documentation
-.github/                  # Community files, issue templates, and CI workflows
-```
+| Path              | Role                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`    | Plugin entrypoint: registers input and output modules                                                                                                                                             |
+| `src/plugin/`     | Plugin factory, config-schema assembly, and start/stop lifecycle                                                                                                                                  |
+| `src/inputs/`     | Shared HTTP/ArcGIS/refresh/dedupe plumbing and the eight POI source directories (`active-captain/`, `openseamap/`, `uscg-light-list/`, `noaa-enc/`, `noaa-coops/`, `uscg-lnm/`, `wpi/`, `usace/`) |
+| `src/outputs/`    | Signal K consumers: `notes-resource/`, `proximity-alarm/`, `route-hazard/`, `bridge-air-draft/`, and shared alarm retention                                                                       |
+| `src/monitoring/` | `position-monitor.ts` and `scan-cadence.ts` driving per-tick scans                                                                                                                                |
+| `src/geo/`        | Bounding-box, great-circle, and corridor-projection helpers                                                                                                                                       |
+| `src/status/`     | Per-source status recorder, snapshot types, and admin-only router                                                                                                                                 |
+| `src/shared/`     | Cross-module contracts, bounds/schema builders, caches, stores, and formatters                                                                                                                    |
+| `src/panel/`      | Federated React configuration panel (bundled to `public/`), hooks, and components                                                                                                                 |
+| `test/`           | `node:test` suites run through `tsx`                                                                                                                                                              |
+| `dist/`           | Compiled plugin output (generated, not committed)                                                                                                                                                 |
+| `public/`         | Webpack Module Federation output for the panel (generated, not committed)                                                                                                                         |
+| `docs/`           | Project documentation                                                                                                                                                                             |
+| `.github/`        | Community files, issue templates, and CI workflows                                                                                                                                                |
 
 `dist/`, `public/`, `assets/`, `CHANGELOG.md`, and `THIRD_PARTY_NOTICES.md` are
 allowlisted for npm (see the `files` field in `package.json`); npm also includes
