@@ -35,6 +35,7 @@ Constants live as module constants in `nav-grid.ts`/`channel-router.ts` (YAGNI; 
 ## Task 1: path-simplify (RDP)
 
 **Files:**
+
 - Create: `src/route-draft/channel-router/path-simplify.ts`
 - Test: `test/route-draft-channel-path-simplify.test.ts`
 
@@ -119,6 +120,7 @@ git commit -m "feat(channel-router): RDP path simplification"
 ## Task 2: astar (binary heap + grid A*)
 
 **Files:**
+
 - Create: `src/route-draft/channel-router/astar.ts`
 - Test: `test/route-draft-channel-astar.test.ts`
 
@@ -311,6 +313,7 @@ git commit -m "feat(channel-router): grid A* with an owned binary heap"
 ## Task 3: nav-grid (depth-aware mask + standoff)
 
 **Files:**
+
 - Create: `src/route-draft/channel-router/nav-grid.ts`
 - Test: `test/route-draft-channel-nav-grid.test.ts`
 
@@ -572,6 +575,7 @@ git commit -m "feat(channel-router): depth-aware navigable grid with a standoff 
 ## Task 4: channel-router (orchestrator)
 
 **Files:**
+
 - Create: `src/route-draft/channel-router/channel-router.ts`
 - Create: `src/route-draft/channel-router/index.ts`
 - Test: `test/route-draft-channel-router.test.ts`
@@ -786,6 +790,7 @@ git commit -m "feat(channel-router): orchestrator that routes a water path over 
 ## Task 5: wire the router into the draft and optimize flows
 
 **Files:**
+
 - Modify: `src/route-draft/endpoint.ts`
 - Test: extend `test/route-draft-endpoint.test.ts`
 
@@ -898,6 +903,7 @@ git commit -m "feat(route-draft): route draft and optimize through the channel r
 ## Task 6: live verification and docs
 
 **Files:**
+
 - Scratch only (no committed code beyond docs).
 - Modify: `docs/route-draft-api.md` (note the channel-routed geometry) and `CHANGELOG.md` (0.10.0 Added).
 
@@ -988,7 +994,8 @@ function fillPolygonCells (
 with `toCol = (lon) => ((lon - bbox.west) / (bbox.east - bbox.west)) * cols` and `toRow = (lat) => ((bbox.north - lat) / (bbox.north - bbox.south)) * rows`. Use `fillPolygonCells` for both the depth-area stamp (RF: block on undefined/drying/shallow, already fixed inline) and the land stamp. Keep the `covered`/`blocked` sticky-OR.
 
 Other nav-grid amendments:
-- **Expose `cellMeters`** on `NavGrid` (the final coarsened `cell`), so the orchestrator's snap is exact (RF6). 
+
+- **Expose `cellMeters`** on `NavGrid` (the final coarsened `cell`), so the orchestrator's snap is exact (RF6).
 - **Antimeridian / degenerate bbox decline:** at the top of `buildNavGrid`, if `bbox.east <= bbox.west` or the width/height is non-finite or zero, return a grid with `hasWater = false` (the orchestrator then declines, matching the spec's v1 antimeridian behavior). Do not rely on `MAX_CELLS` to mask it.
 - **Corridor distance reuse:** replace the local `distanceToSegmentMeters` with `projectPointOntoLeg` from `geo/position-utilities.js` (clamp along-track to `[0, legLen]`, compare `abs(crossTrackMeters)` to the half-width), matching the three existing call sites; if a planar helper is still wanted, build it from `metersPerDegreeLon` (RF1), never a fresh `111_320`.
 - **Deadline bail:** accept `deadlineMs?: number`; check it once per row in the rasterize and once per ~4096 cells in the BFS, returning an empty (`hasWater=false`) grid on overrun.
@@ -1025,6 +1032,7 @@ return { ok: true, waypoints }
 ```
 
 (`segmentCrossesRings` is already imported from `leg-geometry`.)
+
 - **RDP epsilon cap:** `SIMPLIFY_EPSILON_CELLS` deviation must not exceed ~50 m on a coarsened grid; pass `simplifyPath(cells, Math.min(1.5, 50 / grid.cellMeters))`.
 - **Thread the deadline** into `buildNavGrid` and `findPath`.
 
@@ -1052,6 +1060,7 @@ export function applyChannelRoute (
 ### RF6 (tests): additions across the suites
 
 Add these concrete cases (house style `node:test`):
+
 - astar: diagonal-corner-cut guard (`gridFrom(['.#','#.'])` start `[0,0]` goal `[1,1]` -> `undefined`); `start === goal` -> `[start]`; blocked-start -> `undefined`; strengthen the open-water test with a per-step `isNavigable` and adjacency assertion.
 - nav-grid: overlapping-band shallowest-wins (deep+shallow over one cell -> blocked, asserted both stamp orders); undefined-DRVAL1 area -> blocked; `cellOf`/`cellCenter` round-trip; a one-cell-wide channel at a coarse `targetCellMeters` -> `hasWater` false (honest decline); contour boundary (`shallowMeters` exactly `draft+margin` navigable, just below blocked); make the clearance test strict (`stepPenalty(edge) > stepPenalty(mid)` and `> 0`).
 - path-simplify: a five-point zigzag keeps all five at small epsilon; a mid-point just over vs just under epsilon.
@@ -1084,6 +1093,7 @@ is its own commit. TDD throughout (test first, watch fail, implement, watch pass
 ### Task W1: OSM water-and-land Overpass source
 
 **Files:**
+
 - Modify: `src/inputs/openseamap/overpass-client.ts` (add `listWaterAreas`)
 - Create: `src/inputs/openseamap/osm-water-query.ts` (`queryWaterAreas`, ring assembly)
 - Test: extend `test/overpass-client.test.ts`; create `test/openseamap-osm-water-query.test.ts`
@@ -1118,6 +1128,7 @@ relation's `members[].geometry` with roles and a way's `geometry`.
 ### Task W2: nav-grid accepts OSM water and land
 
 **Files:**
+
 - Modify: `src/route-draft/channel-router/nav-grid.ts`
 - Test: extend `test/route-draft-channel-nav-grid.test.ts`
 
@@ -1133,6 +1144,7 @@ OSM water is blocked; ENC shallow over OSM water stays blocked.
 ### Task W3: orchestrator fetches both sources, generalized re-check (replaces original Task 4)
 
 **Files:**
+
 - Create: `src/route-draft/channel-router/channel-router.ts`, `index.ts`
 - Test: `test/route-draft-channel-router.test.ts`
 
@@ -1157,6 +1169,7 @@ bbox -> declines before any stub fetch is called.
 ### Task W4: endpoint wiring with the geometry note and OSM-water caveat (replaces original Task 5)
 
 **Files:**
+
 - Modify: `src/route-draft/endpoint.ts`
 - Test: extend `test/route-draft-endpoint.test.ts`
 

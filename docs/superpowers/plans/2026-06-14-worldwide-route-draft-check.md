@@ -21,6 +21,7 @@
 ## File Structure
 
 Created:
+
 - `src/route-draft/leg-geometry.ts` - planar ring and open-polyline helpers shared by the providers (moved out of `safety-check.ts`, with new polyline variants).
 - `src/route-draft/providers/provider.ts` - the `LegSafetyProvider` interface, `Coverage`, `LegDimensionCoverage`, `LegRef`, and the `resolveProviders` region resolver.
 - `src/route-draft/providers/enc-provider.ts` - the ENC depth, land, standoff, and hazard logic, wrapped as a provider (moved out of `safety-check.ts`).
@@ -33,6 +34,7 @@ Created:
 - Tests: `test/route-draft-leg-geometry.test.ts`, `test/route-draft-providers-resolver.test.ts`, `test/route-draft-enc-provider.test.ts`, `test/route-draft-openseamap-provider.test.ts`, `test/route-draft-emodnet-provider.test.ts`, `test/route-draft-emodnet-client.test.ts`, `test/openseamap-coastline-query.test.ts`, `test/shared-regions.test.ts`.
 
 Modified:
+
 - `src/route-draft/safety-check.ts` - becomes the orchestrator; loses the moved geometry and ENC internals.
 - `src/route-draft/endpoint.ts` - `RouteDraftService` gains `overpass` and `emodnet`; the orchestrator call passes the provider set.
 - `src/plugin/plugin.ts` - builds the Overpass and EMODnet clients into the service; closes them on teardown.
@@ -50,6 +52,7 @@ Phase 1 introduces the geometry module, the provider interface, the resolver, th
 ### Task 1: Move planar geometry into `leg-geometry.ts`
 
 **Files:**
+
 - Create: `src/route-draft/leg-geometry.ts`
 - Create: `test/route-draft-leg-geometry.test.ts`
 - Modify: `src/route-draft/safety-check.ts` (remove the moved helpers, import them)
@@ -137,6 +140,7 @@ git commit -m "refactor(route-draft): extract leg geometry to leg-geometry.ts"
 ### Task 2: Define the provider interface and resolver scaffold
 
 **Files:**
+
 - Create: `src/route-draft/providers/provider.ts`
 - Create: `src/shared/regions.ts`
 - Create: `test/shared-regions.test.ts`
@@ -308,6 +312,7 @@ git commit -m "feat(route-draft): add the leg-safety provider contract and regio
 ### Task 3: Wrap the ENC logic as `EncProvider`
 
 **Files:**
+
 - Create: `src/route-draft/providers/enc-provider.ts`
 - Create: `test/route-draft-enc-provider.test.ts`
 - Modify: `src/route-draft/safety-check.ts`
@@ -414,6 +419,7 @@ Phase 2 replaces the whole-route guard with the per-leg union resolver, adds the
 ### Task 4: Add open-polyline geometry for the coastline check
 
 **Files:**
+
 - Modify: `src/route-draft/leg-geometry.ts`
 - Modify: `test/route-draft-leg-geometry.test.ts`
 
@@ -528,6 +534,7 @@ git commit -m "feat(route-draft): add open-polyline geometry for the coastline c
 ### Task 5: Extract the OpenSeaMap element-to-summary mapper
 
 **Files:**
+
 - Create: `src/inputs/openseamap/element-summary.ts`
 - Modify: `src/inputs/openseamap/openseamap-source.ts`
 - Test: `test/openseamap-source.test.ts` stays green
@@ -560,6 +567,7 @@ git commit -m "refactor(openseamap): extract the element-to-summary mapper for r
 ### Task 6: Add the Overpass coastline surface and a threaded abort signal
 
 **Files:**
+
 - Modify: `src/inputs/openseamap/overpass-client.ts`
 - Create: `src/inputs/openseamap/coastline-query.ts`
 - Create: `test/openseamap-coastline-query.test.ts`
@@ -582,7 +590,7 @@ export interface CoastlineWay {
 listCoastlineWays: (bbox: Bbox, signal?: AbortSignal) => Promise<CoastlineWay[]>
 ```
 
-3. Build the query and a geometry parser. `out geom` returns a `geometry` array of `{ lat, lon }` per way:
+- **3.** Build the query and a geometry parser. `out geom` returns a `geometry` array of `{ lat, lon }` per way:
 
 ```typescript
 function buildCoastlineQuery (bbox: Bbox): string {
@@ -725,6 +733,7 @@ git commit -m "feat(openseamap): add coastline query, bbox tiling, and a threade
 ### Task 7: Build the OpenSeaMap provider
 
 **Files:**
+
 - Create: `src/route-draft/providers/openseamap-provider.ts`
 - Create: `test/route-draft-openseamap-provider.test.ts`
 
@@ -863,6 +872,7 @@ git commit -m "feat(route-draft): add the OpenSeaMap hazard and coastline-land p
 ### Task 8: Switch the orchestrator to the per-leg union and wire OSM
 
 **Files:**
+
 - Modify: `src/route-draft/safety-check.ts`
 - Modify: `src/route-draft/endpoint.ts`
 - Modify: `src/plugin/plugin.ts`
@@ -898,6 +908,7 @@ Add `overpass` to the `routeDraftService` object literal, and close it in `teard
 - [ ] **Step 4: Retarget the tests**
 
 Split the suites:
+
 - `test/route-draft-enc-provider.test.ts`: keep the depth, land, drying, standoff, best-band, one-query-per-band, and the charted-query-rejects-degrade tests, calling `createEncProvider(...).checkLeg/checkHazards` directly with the existing stub deps.
 - `test/route-draft-safety-check.test.ts`: keep the orchestrator tests. Replace "degrades when the route leaves US ENC coverage" with "a non-US leg is checked by OpenSeaMap, not refused": give a Mediterranean leg, stub the Overpass coastline and hazard calls, and assert a `land` flag (or land-not-checked on a stubbed failure) and an explicit depth-not-checked flag, never the old whole-route refusal. Keep the deadline-abort test at the orchestrator level, asserting every provider's in-flight query is aborted.
 
@@ -938,6 +949,7 @@ Expected: the profile is a flat JSON array of signed numbers or `null`; the out-
 ### Task 10: Build the EMODnet client
 
 **Files:**
+
 - Create: `src/route-draft/emodnet/emodnet-client.ts`
 - Create: `test/route-draft-emodnet-client.test.ts`
 
@@ -1054,6 +1066,7 @@ git commit -m "feat(route-draft): add the EMODnet depth-profile client"
 ### Task 11: Build the EMODnet provider
 
 **Files:**
+
 - Create: `src/route-draft/providers/emodnet-provider.ts`
 - Create: `test/route-draft-emodnet-provider.test.ts`
 
@@ -1185,6 +1198,7 @@ git commit -m "feat(route-draft): add the EMODnet modeled-depth provider"
 ### Task 12: Wire EMODnet into the service and orchestrator
 
 **Files:**
+
 - Modify: `src/route-draft/safety-check.ts`
 - Modify: `src/route-draft/endpoint.ts`
 - Modify: `src/plugin/plugin.ts`
@@ -1218,6 +1232,7 @@ git commit -m "feat(route-draft): add EMODnet European depth to the per-leg chec
 ### Task 13: Documentation and release prep
 
 **Files:**
+
 - Modify: `CLAUDE.md`, `CHANGELOG.md`, `README.md`, `package.json`
 
 - [ ] **Step 1: Update the architecture docs**

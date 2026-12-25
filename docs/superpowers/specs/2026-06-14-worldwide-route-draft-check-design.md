@@ -470,10 +470,10 @@ Verified against the live EMODnet REST service and the repository code on
 
 ## References
 
-- EMODnet Bathymetry REST: https://rest.emodnet-bathymetry.eu/
-- EMODnet web service documentation: https://emodnet.ec.europa.eu/en/emodnet-web-service-documentation
-- EMODnet bathymetry terms and citation: https://emodnet.ec.europa.eu/en/bathymetry
-- EMODnet DTM metadata (datum and coverage): https://sextant.ifremer.fr/geonetwork/srv/api/records/18ff0d48-b203-4a65-94a9-5fd8b0ec35f6?language=eng
+- EMODnet Bathymetry REST: <https://rest.emodnet-bathymetry.eu/>
+- EMODnet web service documentation: <https://emodnet.ec.europa.eu/en/emodnet-web-service-documentation>
+- EMODnet bathymetry terms and citation: <https://emodnet.ec.europa.eu/en/bathymetry>
+- EMODnet DTM metadata (datum and coverage): <https://sextant.ifremer.fr/geonetwork/srv/api/records/18ff0d48-b203-4a65-94a9-5fd8b0ec35f6?language=eng>
 - Current check: `src/route-draft/safety-check.ts`
 - Endpoint: `src/route-draft/endpoint.ts`
 - OpenSeaMap seamark mapping: `src/inputs/openseamap/seamark-mapping.ts`

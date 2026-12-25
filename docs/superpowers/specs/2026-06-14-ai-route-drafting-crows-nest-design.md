@@ -79,6 +79,7 @@ single-owner boat the owner is the admin, so it just works. This was already sil
 shipped Binnacle feature.
 
 Implications:
+
 - The endpoint stays under `/plugins/signalk-crows-nest/api/route-draft`, admin-gated (the existing
   status route is already admin-gated, so no new gate work, just compose both onto one router).
 - Binnacle detection (`/signalk/v2/features`) is read-scoped, so the Draft control shows for any
@@ -252,6 +253,7 @@ waypoints (the densified samples are internal to the check and not returned). Th
 The client synthesizes `timeout` and `unreachable`.
 
 Error mapping (verified against current OpenRouter docs):
+
 - The local daily-call refusal returns `budget` BEFORE the call.
 - OpenRouter 402 (insufficient credits) is distinct from the local budget refusal and maps to
   `model-error` (the remedy is to top up credits, not wait for tomorrow), with a distinguishing message.
@@ -268,6 +270,7 @@ Error mapping (verified against current OpenRouter docs):
 The shipped Binnacle client hard-times-out at 25 seconds (`DRAFT_TIMEOUT_MS`). The server now does an
 LLM round trip PLUS one bbox `Depth_Area` and `Land_Area` query per leg PLUS the corridor hazard scan,
 all against ENC Direct. To avoid a successfully-drafted-but-discarded route:
+
 - Run the ENC depth, land, and hazard checks CONCURRENTLY (bounded), after the LLM returns, with a hard
   cap on legs and queries per draft.
 - Set a server-side time budget well under 25 seconds for the check. If the check overruns its budget,
@@ -297,6 +300,7 @@ all against ENC Direct. To avoid a successfully-drafted-but-discarded route:
 ## Binnacle-side changes (small, on the dark feature)
 
 Verified against the shipped client on main. More than "repoint two constants":
+
 - Repoint the path to `/plugins/signalk-crows-nest/api/route-draft` and the detected plugin id to
   `signalk-crows-nest`, set the version floor to the crows-nest release that ships the endpoint, and
   rename the `OPENROUTER_COMPANION_*` constants. This breaks the by-name re-exports in

@@ -9,7 +9,7 @@ Date: 2026-06-15.
 
 ## Summary
 
-A deterministic A* router that makes AI route-draft and optimize results follow
+A deterministic `A*` router that makes AI route-draft and optimize results follow
 navigable water instead of cutting across land. The LLM still resolves intent
 (start, destination, place names, constraints), and owned code computes the actual
 water-following geometry between the endpoints with A* over a navigable grid built
@@ -322,7 +322,7 @@ offing).
   winding channel that bulges outside the straight start-to-end line), padded by a
   meters half-width (the standoff plus a margin) via `routeBbox`. Run the channel
   router start -> goal over the combined mask. On success, replace `route.waypoints`
-  with the A* turning waypoints, keeping the model's `name`, `destination`, `note`,
+  with the `A*` turning waypoints, keeping the model's `name`, `destination`, `note`,
   and `confidence`; the interior waypoints are discarded for geometry (A* owns the
   path). The standoff intent flows through the standoff cost.
 - **Optimize.** After `anchorRouteEndpoints` pins the endpoints to the drawn first
@@ -430,7 +430,7 @@ router on the SAME single rate-limited Overpass client (`maxConcurrency 2`,
   of ENC bands) is enough to build the grid; only an all-sources failure is
   `fetch-failed`.
 - Grid cell size scales to the bbox to keep the cell count under a cap (coarsen
-  large bboxes) with a floor that still resolves a narrow channel; A* over that grid
+  large bboxes) with a floor that still resolves a narrow channel; `A*` over that grid
   is ~100-150 ms (spike-measured), with a closed set and a deadline bail. The
   deadline is threaded into the OSM rasterize (capped rings keep it bounded), the
   BFS, the corridor pass, and A*, each bailing to a decline on overrun.
